@@ -9,6 +9,7 @@ import { Panel, Button, Input, cx } from '@/components/ui';
 import FieldList from '@/components/fields/FieldList';
 import { TranslationFields } from '@/components/editor/TranslationPanel';
 import { UpgradeNote } from '@/components/PlanLock';
+import { SEO_SETTING_KEYS } from './SeoSection';
 
 function SlugField({ ed }) {
   const { page, set } = ed;
@@ -115,7 +116,7 @@ export default function SettingsSection({ ed }) {
       <Panel title="Page settings">
         <div className="space-y-4">
           <SlugField ed={ed} />
-          <FieldList fields={canTranslate ? settingsFields : settingsFields.filter((f) => !['translateButton', 'translatePlace'].includes(f.key))} values={page.settings} onChange={(k, v) => set((p) => ({ ...p, settings: { ...p.settings, [k]: v } }), `settings:${k}`)} />
+          <FieldList fields={settingsFields.filter((f) => !SEO_SETTING_KEYS.includes(f.key) && (canTranslate || !['translateButton', 'translatePlace'].includes(f.key)))} values={page.settings} onChange={(k, v) => set((p) => ({ ...p, settings: { ...p.settings, [k]: v } }), `settings:${k}`)} />
           {!canTranslate && <UpgradeNote>A second language (ES / EN) is a Pro feature.</UpgradeNote>}
         </div>
       </Panel>

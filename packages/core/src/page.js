@@ -20,6 +20,7 @@ import { defaultDesign, resolveDesign, sanitizeDesign } from './design.js';
 import { uid } from './util/html.js';
 import { MAX_DEPTH } from './tree.js';
 import { sanitizeTranslations } from './translate.js';
+import { businessFields } from './business.js';
 
 export const profileFields = [
   { key: 'title', type: 'text', label: 'Title', max: 60, default: '' },
@@ -61,6 +62,8 @@ export const settingsFields = [
     help: 'Turns off the right-click menu (and the long-press menu on images) on your page.' },
   { key: 'sensitive', type: 'toggle', label: 'Sensitive content warning', default: false, help: 'Visitors must confirm before seeing the page.' },
   { key: 'sensitiveMessage', type: 'text', label: 'Warning message', default: 'This page may contain sensitive content.', showIf: { key: 'sensitive', truthy: true } },
+  // Business info (dashboard → SEO): see business.js.
+  ...businessFields,
 ];
 
 export const RESERVED_SLUGS = new Set([

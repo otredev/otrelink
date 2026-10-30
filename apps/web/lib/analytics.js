@@ -1,4 +1,5 @@
 // Turns raw events into the numbers shown on the Analytics screen.
+import { aiAssistantOf } from '@otrelink/core';
 import { geoFromTimeZone } from './geo-tz.js';
 
 export function deviceFromUA(ua = '') {
@@ -92,14 +93,14 @@ export function summarize(events, days, { tz } = {}) {
     const d = new Date(Date.now() - i * 864e5).toISOString().slice(0, 10);
     byDay[d] = { date: d, views: 0, clicks: 0 };
   }
-  const blocks = {}, devices = {}, referrers = {}, socials = {}, os = {}, browsers = {};
+  const blocks = {}, devices = {}, referrers = {}, socials = {}, os = {}, browsers = {}, ai = {};
   const countries = { views: {}, clicks: {} };
   const cities = { views: {}, clicks: {} };
   const hours = { views: Array(24).fill(0), clicks: Array(24).fill(0) };
   const weekdays = { views: Array(7).fill(0), clicks: Array(7).fill(0) };
   const points = new Map(); // "lat,lon" → { lat, lon, city, region, cc, views, clicks, approx }
   const recent = [];
-  let views = 0, clicks = 0, located = 0, approx = 0;
+  let views = 0, clicks = 0, located = 0, approx = 0, aiViews = 0;
   const visitors = new Set();
 
   for (const e of events) {
@@ -125,6 +126,9 @@ export function summarize(events, days, { tz } = {}) {
       if (e.visitor) visitors.add(e.visitor);
       inc(devices, e.device || 'unknown');
       inc(referrers, e.referrer || 'direct');
+      // Visits sent by AI assistants (ChatGPT, Perplexity…).
+      const assistant = aiAssistantOf(e.referrer);
+      if (assistant) { inc(ai, assistant); aiViews++; }
       if (e.os) inc(os, e.os);
       if (e.browser) inc(browsers, e.browser);
       if (loc && loc.lat !== null) { located++; if (loc.approx) approx++; }
@@ -148,12 +152,13 @@ export function summarize(events, days, { tz } = {}) {
   const pick = (m) => ({ views: top(m.views, 50), clicks: top(m.clicks, 50) });
   return {
     days,
-    totals: { views, clicks, visitors: visitors.size, ctr: views ? clicks / views : 0, located, approx },
+    totals: { views, clicks, visitors: visitors.size, ctr: views ? clicks / views : 0, located, approx, ai: aiViews },
     series: Object.values(byDay),
     blocks,
     socials: top(socials, 20),
     devices: top(devices),
     referrers: top(referrers),
+    ai: top(ai),
     os: top(os),
     browsers: top(browsers),
     countries: pick(countries),

@@ -100,9 +100,10 @@ export default function GlobalAnalytics() {
                 </Panel>
               </div>
 
-              <div className="grid lg:grid-cols-3 gap-5">
+              <div className="grid lg:grid-cols-2 xl:grid-cols-4 gap-5">
                 <BarList title="Countries" limit={6} rows={data.countries.map((r) => ({ ...r, label: `${flag(r.key)} ${countryName(r.key)}` }))} />
                 <BarList title="Referrers" limit={6} rows={data.referrers} />
+                <BarList title="AI assistants" limit={6} rows={data.ai || []} empty="No visits from AI assistants yet" />
                 <BarList title="Devices" limit={6} rows={data.devices.map((r) => ({ ...r, label: r.key.charAt(0).toUpperCase() + r.key.slice(1) }))} />
               </div>
               <p className="text-xs text-muted">Open a page and go to <i>Analytics</i> for its map, hours, cities, browsers and latest visits.</p>

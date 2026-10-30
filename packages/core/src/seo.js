@@ -5,6 +5,7 @@
 import { flattenBlocks } from './tree.js';
 import { socialHref } from './socials.js';
 import { miniMarkdown } from './util/html.js';
+import { businessOf, pageTitle, pageDescription } from './business.js';
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
 
@@ -40,8 +41,9 @@ const plain = (s, max) => htmlToText(miniMarkdown(String(s || '')), max).replace
 
 /**
  * schema.org data for a public page (already in the language being shown).
- * ProfilePage → the business or person behind it (name, picture, social profiles,
- * contact) + one FAQPage with every question of its FAQ blocks.
+ * ProfilePage → the business or person behind it (Person, Organization or a LocalBusiness
+ * type from the business info: name, picture, social profiles, contact, place, hours)
+ * + one FAQPage with every question of its FAQ blocks.
  * @returns {object|null} JSON-LD document
  */
 export function pageJsonLd(page, { url, lang } = {}) {
@@ -68,25 +70,43 @@ export function pageJsonLd(page, { url, lang } = {}) {
     telephone ||= String(b.data?.phone || b.data?.whatsapp || '').trim();
   }
 
+  const biz = businessOf(page);
+  const person = biz.type === 'person';
+  const address = (biz.address || biz.city || biz.region || biz.country) ? {
+    '@type': 'PostalAddress',
+    ...(biz.address && { streetAddress: biz.address }),
+    ...(biz.city && { addressLocality: biz.city }),
+    ...(biz.region && { addressRegion: biz.region }),
+    ...(biz.postal && { postalCode: biz.postal }),
+    ...(biz.country && { addressCountry: biz.country }),
+  } : null;
+  // Opening hours: from the first Open / Closed block that uses weekly hours.
+  const hours = biz.type === 'business' ? openingHours(blocks) : [];
+
   const entityId = `${url}#entity`;
   const entity = {
-    '@type': 'Organization',
+    '@type': person ? 'Person' : biz.category?.schema || 'Organization',
     '@id': entityId,
     name,
     url,
     ...(description && { description }),
-    ...(image && { image, logo: image }),
+    ...(image && (person ? { image } : { image, logo: image })),
+    ...(biz.job && { jobTitle: biz.job }),
     ...(sameAs.length && { sameAs: [...new Set(sameAs)].slice(0, 30) }),
     ...(email && /^[^\s@]+@[^\s@]+$/.test(email) && { email }),
     ...(telephone && { telephone }),
+    ...(address && { address }),
+    ...(biz.area && { areaServed: biz.area }),
+    ...(biz.price && { priceRange: biz.price }),
+    ...(hours.length && { openingHoursSpecification: hours }),
   };
   const graph = [
     {
       '@type': 'ProfilePage',
       '@id': `${url}#page`,
       url,
-      name: String(s.seoTitle || name).trim(),
-      ...((s.seoDescription || description) && { description: plain(s.seoDescription || p.bio, 500) }),
+      name: pageTitle(page, lang),
+      ...(pageDescription(page) && { description: plain(pageDescription(page), 500) }),
       ...(lang && { inLanguage: lang }),
       mainEntity: { '@id': entityId },
     },
@@ -109,6 +129,16 @@ export function pageJsonLd(page, { url, lang } = {}) {
     });
   }
   return { '@context': 'https://schema.org', '@graph': graph };
+}
+
+const DAYS = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
+
+function openingHours(blocks) {
+  const status = blocks.find((b) => b.type === 'status' && (b.data?.source || 'hours') === 'hours' && (b.data?.hours || []).length);
+  return (status?.data?.hours || [])
+    .filter((h) => DAYS[h.day] && /^\d{1,2}:\d{2}$/.test(h.from || '') && /^\d{1,2}:\d{2}$/.test(h.to || ''))
+    .slice(0, 21)
+    .map((h) => ({ '@type': 'OpeningHoursSpecification', dayOfWeek: `https://schema.org/${DAYS[h.day]}`, opens: h.from, closes: h.to }));
 }
 
 /** JSON-LD ready to go inside <script type="application/ld+json">. */

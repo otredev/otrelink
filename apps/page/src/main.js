@@ -1,6 +1,6 @@
 // Otrelink public page. Plain JavaScript: fetch the page, render it with the
 // shared renderer from @otrelink/core, and send analytics beacons.
-import { mountPage, hydratePage, contentStamp, resolveDesign, pickLanguage, localizePage } from '@otrelink/core';
+import { mountPage, hydratePage, contentStamp, resolveDesign, pickLanguage, localizePage, pageTitle, pageDescription, visitReferrer } from '@otrelink/core';
 import { getGeo, visitContext, privacyMode } from './geo.js';
 import { setupNotify, addAppLinks } from './notify.js';
 import { setupFooter } from './footer.js';
@@ -41,9 +41,10 @@ function track(pageId, payload) {
   fetch(url, { method: 'POST', body, keepalive: true, headers: { 'Content-Type': 'text/plain' } }).catch(() => {});
 }
 
-function setMeta(page) {
-  const title = page.settings.seoTitle || page.profile.title || `@${page.slug}`;
-  const desc = page.settings.seoDescription || page.profile.bio || '';
+function setMeta(page, lang) {
+  // Same as the server (functions/[slug].js): SEO title or "Name · Category in City".
+  const title = pageTitle(page, lang);
+  const desc = pageDescription(page);
   const image = page.settings.ogImage || page.profile.avatar || '';
   document.title = title;
   const set = (sel, v) => document.querySelector(sel)?.setAttribute('content', v);
@@ -78,7 +79,7 @@ async function main() {
     const { page } = JSON.parse(text);
     // Second language: ?lang=, the visitor's last choice or their browser's language.
     let lang = pickLanguage(page, window);
-    setMeta(localizePage(page, lang));
+    setMeta(localizePage(page, lang), lang);
     // The server already rendered this page (functions/[slug].js): keep that HTML when it
     // was made from the same data and language, so nothing redraws; otherwise render again.
     const reuse = app.dataset.ssr === `${lang}:${contentStamp(text)}`;
@@ -89,7 +90,7 @@ async function main() {
       mode: 'live',
       lang,
       // The ES / EN switch re-renders in place; keep the tab title in that language.
-      onLanguageChange: (l) => { lang = l; setMeta(localizePage(page, l)); },
+      onLanguageChange: (l) => { lang = l; setMeta(localizePage(page, l), l); },
       footerUrl: HOME, // "Create your own Otrelink"
       legalUrl: API, // Cookies and Privacy pages live in the Otrelink app
       apiBase: API, // used by blocks that talk to the server (Booking)
@@ -104,7 +105,7 @@ async function main() {
     }
     // The visit waits up to 3 s for the location; it is sent anyway if the visitor leaves first.
     let sent = false;
-    const sendView = () => { if (!sent) { sent = true; track(page.id, { type: 'view', referrer: document.referrer }); } };
+    const sendView = () => { if (!sent) { sent = true; track(page.id, { type: 'view', referrer: visitReferrer(document.referrer, new URLSearchParams(location.search).get('utm_source')) }); } };
     Promise.race([geoReady, new Promise((r) => setTimeout(r, 3000))]).then(sendView);
     addEventListener('pagehide', sendView, { once: true });
   } catch (err) {

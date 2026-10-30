@@ -11,6 +11,7 @@ import { renderPage, contentStamp } from '../packages/core/src/render.js';
 import { pageLanguage, resolveLanguage, localizePage, hasSecondLanguage, otherLanguage } from '../packages/core/src/translate.js';
 import { pageJsonLd, jsonLdScript, isThinPage } from '../packages/core/src/seo.js';
 import { pageMarkdown } from '../packages/core/src/markdown.js';
+import { pageTitle, pageDescription } from '../packages/core/src/business.js';
 
 const SECURITY_HEADERS = {
   // Same as public/_headers, which Cloudflare doesn't apply to Function responses.
@@ -90,8 +91,9 @@ export async function onRequestGet({ request, params, env, next }) {
   const shown = localizePage(page, lang);
   const s = shown.settings || {};
   const p = shown.profile || {};
-  const title = clip(s.seoTitle || p.title || `@${page.slug}`, 90);
-  const desc = clip(s.seoDescription || p.bio || '', 200);
+  // The owner's SEO title, or "Name · Category in City" from the business info.
+  const title = clip(pageTitle(shown, lang), 90);
+  const desc = clip(pageDescription(shown), 200);
   // Pages marked as sensitive don't show a picture in previews.
   const image = s.sensitive ? '' : httpsUrl(s.ogImage) || httpsUrl(p.avatar);
   const base = `${reqUrl.origin}/${page.slug}`;

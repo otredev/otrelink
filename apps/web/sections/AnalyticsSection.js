@@ -199,6 +199,9 @@ export default function AnalyticsSection({ ed }) {
             <Stat label="Clicks" value={fmt(data.totals.clicks)} />
             <Stat label="Click rate" value={`${(data.totals.ctr * 100).toFixed(1)}%`} />
           </div>
+          {data.totals.ai > 0 && (
+            <p className="text-sm text-muted -mt-2">✨ {fmt(data.totals.ai)} visit{data.totals.ai === 1 ? '' : 's'} came from AI assistants like ChatGPT or Perplexity.</p>
+          )}
           <Panel title="Visits and clicks per day">
             {data.totals.views + data.totals.clicks === 0
               ? <p className="text-sm text-muted">No visits in this range yet. Share your link to start collecting data.</p>
@@ -244,6 +247,7 @@ export default function AnalyticsSection({ ed }) {
           <div className="grid lg:grid-cols-2 gap-5">
             <BarList title="Top blocks" rows={blockRows} empty="No clicks yet" />
             <BarList title="Social icons" rows={data.socials.map((r) => ({ ...r, label: socials.get(r.key)?.label || r.key }))} empty="No clicks yet" />
+            <BarList title="AI assistants" rows={data.ai || []} empty="No visits from ChatGPT, Perplexity, Gemini… yet" />
             <BarList title="Referrers" rows={data.referrers} />
             <BarList title="Devices" rows={data.devices.map((r) => ({ ...r, label: r.key.charAt(0).toUpperCase() + r.key.slice(1) }))} />
             <BarList title="Operating systems" rows={data.os} />

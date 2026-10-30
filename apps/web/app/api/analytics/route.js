@@ -30,6 +30,7 @@ export const GET = handler(async (req) => {
     pages: perPage.sort((a, b) => b.views - a.views || b.clicks - a.clicks),
     countries: s.countries.views.slice(0, 6),
     referrers: s.referrers.slice(0, 6),
+    ai: s.ai.slice(0, 6),
     devices: s.devices,
     busiestHour: peak(s.hours.views),
     busiestDay: peak(s.weekdays.views),
