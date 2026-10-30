@@ -210,7 +210,9 @@ export function renderPage(rawPage, opts = {}) {
       usedTypes.add(mod.type);
       const anim = block.options?.animation && block.options.animation !== 'none' ? block.options.animation : '';
       if (anim) usedAnims.add(anim);
-      const ctx = { blockId: block.id, design: d, page, mode, depth, container, apiBase: opts.apiBase ?? '', liveUrl: opts.liveUrl || '', now };
+      const ctx = { blockId: block.id, design: d, page, mode, depth, container, apiBase: opts.apiBase ?? '', liveUrl: opts.liveUrl || '', now,
+        // Server render only: text for crawlers that don't open frames (see blocks/html.js).
+        crawlerText: Boolean(opts.crawlerText) };
       if (mod.container) {
         const me = { type: mod.type, id: block.id, layout: block.data?.layout };
         ctx.children = (block.children || [])

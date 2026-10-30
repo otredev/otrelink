@@ -1,6 +1,7 @@
 import { sanitizePage, sanitizeSlug, countLockedBlocks, allowsWallpaper, featureForWallpaper } from '@otrelink/core';
 import { toDashboardPage } from '@/lib/pages';
 import { handler, json, error, readJson, requireOwnedPage } from '@/lib/http';
+import { pingPageChange } from '@/lib/indexnow';
 
 export const GET = handler(async (_req, { params }) => {
   const { page } = await requireOwnedPage((await params).id);
@@ -31,6 +32,7 @@ export const PUT = handler(async (req, { params }) => {
   }
   try {
     const updated = await db.pages.update(page.id, patch);
+    pingPageChange(page, updated); // search engines (IndexNow)
     return json({ page: toDashboardPage(updated) });
   } catch (err) {
     if (err.code === 'slug_taken') return error(409, 'slug_taken');

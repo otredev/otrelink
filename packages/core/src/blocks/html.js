@@ -8,6 +8,7 @@
 import { esc } from '../util/html.js';
 import { googleFontsHref } from '../fonts.js';
 import { designCss, colorSchemeOf } from '../design.js';
+import { htmlToText } from '../seo.js';
 
 const SANDBOX = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-presentation allow-top-navigation-by-user-activation';
 
@@ -37,6 +38,11 @@ export function htmlBlockDoc(d, { id = '', design = null } = {}) {
     + (d.js ? `<script>${safeJs(d.js)}\n</script>` : '')
     + `<script>(function(){var k=${key},l=0;function s(){var b=document.body,h=b?Math.ceil(b.getBoundingClientRect().height):0;if(h&&h!==l){l=h;parent.postMessage({olHtml:k,h:h},'*')}}`
     + 'if(window.ResizeObserver)new ResizeObserver(s).observe(document.body);addEventListener("load",s);setInterval(s,1000);s()})()</script></body></html>';
+}
+
+function crawlerText(html) {
+  const text = htmlToText(html);
+  return text ? `<div class="ol-crawl" data-ol-crawl>${esc(text).replace(/\n/g, '<br>')}</div>` : '';
 }
 
 export default {
@@ -80,7 +86,10 @@ export default {
       + `<div class="ol-html${d.background === 'card' ? ' is-card' : ''}" style="${size}"${d.height ? '' : ' data-auto="1"'}>`
       // Same color-scheme as the frame's document, so its transparent background stays transparent.
       + `<iframe style="color-scheme:${ctx.design && colorSchemeOf(ctx.design) === 'dark' ? 'dark' : 'light'}" sandbox="${SANDBOX}" srcdoc="${esc(htmlBlockDoc(d, { id: ctx.blockId, design: ctx.design }))}" title="${esc(title)}"`
-      + ' allow="autoplay; encrypted-media; fullscreen; clipboard-write; picture-in-picture"></iframe></div>';
+      + ' allow="autoplay; encrypted-media; fullscreen; clipboard-write; picture-in-picture"></iframe></div>'
+      // Server render: the frame's text for search engines and AI crawlers, which don't open
+      // frames. The app removes it as soon as it loads, so visitors only see the frame.
+      + (ctx.crawlerText ? crawlerText(d.html) : '');
   },
   // Auto height: the frame posts the height of its content.
   hydrate(el) {
@@ -98,5 +107,6 @@ export default {
   },
   css: `.ol-root .ol-html{width:100%;transition:height .15s;border-radius:var(--ol-surface-radius);overflow:hidden}
 .ol-root .ol-html iframe{width:100%;height:100%;border:0;display:block;background:transparent}
-.ol-root .ol-html.is-card{background:var(--ol-surface);padding:16px}`,
+.ol-root .ol-html.is-card{background:var(--ol-surface);padding:16px}
+.ol-root .ol-crawl{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}`,
 };

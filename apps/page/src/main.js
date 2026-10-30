@@ -83,6 +83,8 @@ async function main() {
     // was made from the same data and language, so nothing redraws; otherwise render again.
     const reuse = app.dataset.ssr === `${lang}:${contentStamp(text)}`;
     delete app.dataset.ssr;
+    // Text the server added for crawlers only (HTML blocks): visitors see the real block.
+    if (reuse) app.querySelectorAll('[data-ol-crawl]').forEach((el) => el.remove());
     (reuse ? hydratePage : mountPage)(app, page, {
       mode: 'live',
       lang,

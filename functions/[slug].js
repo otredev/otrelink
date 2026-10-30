@@ -8,7 +8,8 @@
 // Anything that isn't a page (a file such as /sw.js or /favicon.svg) passes through untouched.
 
 import { renderPage, contentStamp } from '../packages/core/src/render.js';
-import { pageLanguage } from '../packages/core/src/translate.js';
+import { pageLanguage, resolveLanguage, localizePage, hasSecondLanguage, otherLanguage } from '../packages/core/src/translate.js';
+import { pageJsonLd, jsonLdScript, isThinPage } from '../packages/core/src/seo.js';
 
 const SECURITY_HEADERS = {
   // Same as public/_headers, which Cloudflare doesn't apply to Function responses.
@@ -52,6 +53,12 @@ export async function onRequestGet({ request, params, env, next }) {
     to.pathname = `/${slug.slice(1)}`;
     return Response.redirect(to.toString(), 301);
   }
+  // IndexNow key file (/<INDEXNOW_KEY>.txt): proves to Bing, Yandex… that the pings
+  // the app sends when a page changes come from this site (apps/web/lib/indexnow.js).
+  const key = String(env.INDEXNOW_KEY || '');
+  if (/^[\w-]{8,128}$/.test(key) && slug === `${key}.txt`) {
+    return new Response(key, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=86400' } });
+  }
   // Files (sw.js, favicon.svg, 404.html…) and anything that can't be a page.
   if (!slug || slug.includes('.') || !/^[\w-]{1,60}$/.test(slug)) return next();
   // Google Search Console check (public/google3d948c8e4fd24b20.html): Cloudflare Pages serves
@@ -71,28 +78,43 @@ export async function onRequestGet({ request, params, env, next }) {
   if (missing) return new Response(shell.body, { status: 404, headers });
   if (!page) return new Response(shell.body, { status: shell.status, headers });
 
-  const s = page.settings || {};
-  const p = page.profile || {};
+  // Language: the page's own, or its second language with ?lang=xx (each one is its own
+  // address for search engines, linked with hreflang).
+  const reqUrl = new URL(request.url);
+  const source = pageLanguage(page);
+  const lang = resolveLanguage(page, reqUrl.searchParams.get('lang'));
+  const shown = localizePage(page, lang);
+  const s = shown.settings || {};
+  const p = shown.profile || {};
   const title = clip(s.seoTitle || p.title || `@${page.slug}`, 90);
   const desc = clip(s.seoDescription || p.bio || '', 200);
   // Pages marked as sensitive don't show a picture in previews.
   const image = s.sensitive ? '' : httpsUrl(s.ogImage) || httpsUrl(p.avatar);
-  const url = `${new URL(request.url).origin}/${page.slug}`;
+  const base = `${reqUrl.origin}/${page.slug}`;
+  const langUrl = (l) => (l === source ? base : `${base}?lang=${l}`);
+  const url = langUrl(lang);
+  // Hidden by the owner, or still the empty starter page: not listed by search engines.
+  const noIndex = s.noIndex || isThinPage(page);
 
   const meta = { description: desc, 'og:title': title, 'og:description': desc, 'og:image': image };
   const extra = [
     // "Hide from search engines" (Settings): tell crawlers not to list the page.
-    ...(s.noIndex ? [['name', 'robots', 'noindex']] : []),
+    ...(noIndex ? [['name', 'robots', 'noindex']] : []),
     ['property', 'og:url', url], ['property', 'og:type', 'profile'], ['property', 'og:site_name', 'Otrelink'],
     ['name', 'twitter:title', title], ['name', 'twitter:description', desc],
     ...(image ? [['name', 'twitter:image', image], ['property', 'og:image:alt', title]] : []),
+    ['property', 'og:locale', lang === 'es' ? 'es_ES' : 'en_US'],
   ];
-  // Same options as the app (main.js), in the page's own language.
-  const lang = pageLanguage(page);
+  // Both languages, when the page has a second one.
+  const alternates = hasSecondLanguage(page)
+    ? [[source, langUrl(source)], [otherLanguage(source), langUrl(otherLanguage(source))], ['x-default', base]]
+    : [];
+  const ld = noIndex ? '' : jsonLdScript(pageJsonLd(shown, { url, lang }));
+  // Same options as the app (main.js) + the text of HTML blocks for crawlers.
   let body = '';
   try {
     const home = String(env.VITE_HOME_URL || api);
-    const r = renderPage(page, { mode: 'live', lang, footerUrl: home, legalUrl: api, apiBase: api });
+    const r = renderPage(page, { mode: 'live', lang, footerUrl: home, legalUrl: api, apiBase: api, crawlerText: true });
     const fonts = r.fontsHref ? `<link rel="stylesheet" href="${r.fontsHref.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">` : '';
     body = `${fonts}<style>${r.css.replace(/<\/style/gi, '<\\/style')}</style>${r.html}`;
   } catch (err) {
@@ -121,7 +143,9 @@ export async function onRequestGet({ request, params, env, next }) {
     .on('head', {
       element(el) {
         el.append(extra.map(([k, n, v]) => `<meta ${k}="${n}" content="${attr(v)}">`).join('')
-          + `<link rel="canonical" href="${attr(url)}">`, { html: true });
+          + `<link rel="canonical" href="${attr(url)}">`
+          + alternates.map(([l, href]) => `<link rel="alternate" hreflang="${l}" href="${attr(href)}">`).join('')
+          + (ld ? `<script type="application/ld+json">${ld}</script>` : ''), { html: true });
       },
     })
     .transform(new Response(shell.body, { status: 200, headers }));

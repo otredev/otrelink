@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
+import { isThinPage } from '@otrelink/core';
 import { getDb } from '@/lib/db';
 import { handler, corsHeaders, rateLimit } from '@/lib/http';
 
 // Pages for the public sitemap (functions/sitemap.xml.js on Cloudflare Pages):
 // published, not marked sensitive, not "Hide from search engines", and whose owner
-// isn't banned or unconfirmed. Worked out at most once an hour.
+// isn't banned or unconfirmed, and that has been filled in (not the empty starter page). Worked out at most once an hour.
 //   GET → { pages: [{ slug, updatedAt }] }
 const TTL = 60 * 60e3;
 const KEY = Symbol.for('otrelink.sitemap');
@@ -18,7 +19,7 @@ async function sitemapPages(db) {
     const u = id ? await db.users.findById(id) : null;
     owners.set(id, Boolean(u && !u.banned && u.emailVerified !== false));
   }
-  const list = pages.filter((p) => owners.get(p.userId)).map((p) => ({ slug: p.slug, updatedAt: p.updatedAt || '' }));
+  const list = pages.filter((p) => owners.get(p.userId) && !isThinPage(p)).map((p) => ({ slug: p.slug, updatedAt: p.updatedAt || '' }));
   globalThis[KEY] = { at: Date.now(), list };
   return list;
 }
