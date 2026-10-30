@@ -45,5 +45,7 @@ export * from './notify.js';
 export * from './page.js';
 export * from './render.js';
 export * from './seo.js';
+export * from './default-labels.js';
+export * from './markdown.js';
 export * from './docs.js';
 export * from './templates.js';

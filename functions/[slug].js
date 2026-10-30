@@ -10,6 +10,7 @@
 import { renderPage, contentStamp } from '../packages/core/src/render.js';
 import { pageLanguage, resolveLanguage, localizePage, hasSecondLanguage, otherLanguage } from '../packages/core/src/translate.js';
 import { pageJsonLd, jsonLdScript, isThinPage } from '../packages/core/src/seo.js';
+import { pageMarkdown } from '../packages/core/src/markdown.js';
 
 const SECURITY_HEADERS = {
   // Same as public/_headers, which Cloudflare doesn't apply to Function responses.
@@ -59,6 +60,9 @@ export async function onRequestGet({ request, params, env, next }) {
   if (/^[\w-]{8,128}$/.test(key) && slug === `${key}.txt`) {
     return new Response(key, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=86400' } });
   }
+  // /<slug>.md: the page as Markdown, for AI assistants.
+  const md = /^([\w-]{1,60})\.md$/.exec(slug);
+  if (md) return markdown(md[1], { request, env, next });
   // Files (sw.js, favicon.svg, 404.html…) and anything that can't be a page.
   if (!slug || slug.includes('.') || !/^[\w-]{1,60}$/.test(slug)) return next();
   // Google Search Console check (public/google3d948c8e4fd24b20.html): Cloudflare Pages serves
@@ -110,6 +114,7 @@ export async function onRequestGet({ request, params, env, next }) {
     ? [[source, langUrl(source)], [otherLanguage(source), langUrl(otherLanguage(source))], ['x-default', base]]
     : [];
   const ld = noIndex ? '' : jsonLdScript(pageJsonLd(shown, { url, lang }));
+  const mdUrl = `${base}.md${lang === source ? '' : `?lang=${lang}`}`;
   // Same options as the app (main.js) + the text of HTML blocks for crawlers.
   let body = '';
   try {
@@ -145,9 +150,37 @@ export async function onRequestGet({ request, params, env, next }) {
         el.append(extra.map(([k, n, v]) => `<meta ${k}="${n}" content="${attr(v)}">`).join('')
           + `<link rel="canonical" href="${attr(url)}">`
           + alternates.map(([l, href]) => `<link rel="alternate" hreflang="${l}" href="${attr(href)}">`).join('')
+          + (noIndex ? '' : `<link rel="alternate" type="text/markdown" href="${attr(mdUrl)}">`)
           + (ld ? `<script type="application/ld+json">${ld}</script>` : ''), { html: true });
       },
     })
     .transform(new Response(shell.body, { status: 200, headers }));
   return html;
+}
+
+// /<slug>.md — same rules as the page: only pages search engines may list.
+async function markdown(slug, { request, env, next }) {
+  const api = String(env.VITE_API_URL || '').replace(/\/$/, '');
+  if (!api) return next();
+  const text = (body, status) => new Response(body, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+  const { page, missing } = await loadPage(api, slug.toLowerCase(), request);
+  if (missing) return text('Not found\n', 404);
+  if (!page) return text('The page could not be loaded. Try again later.\n', 503);
+  const s = page.settings || {};
+  if (s.noIndex || s.sensitive || isThinPage(page)) return text('Not found\n', 404);
+  const reqUrl = new URL(request.url);
+  const source = pageLanguage(page);
+  const lang = resolveLanguage(page, reqUrl.searchParams.get('lang'));
+  const base = `${reqUrl.origin}/${page.slug}`;
+  const url = lang === source ? base : `${base}?lang=${lang}`;
+  const headers = new Headers({
+    'Content-Type': 'text/markdown; charset=utf-8',
+    'Content-Language': lang,
+    'Cache-Control': 'public, max-age=300',
+    // The HTML page is the one to show in search results.
+    Link: `<${url}>; rel="canonical"`,
+    'X-Robots-Tag': 'noindex',
+  });
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
+  return new Response(pageMarkdown(localizePage(page, lang), { url, lang }), { headers });
 }

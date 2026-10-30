@@ -14,6 +14,7 @@ import { esc, safeUrl, miniMarkdown } from './util/html.js';
 import { verifiedSvg, icon } from './icons.js';
 import { navItems } from './nav.js';
 import { flattenBlocks } from './tree.js';
+import { localDefaults } from './default-labels.js';
 import { PAGE_LANGUAGES, pageLanguage, otherLanguage, localizePage, resolveLanguage, rememberLanguage } from './translate.js';
 
 const BASE_CSS = `
@@ -221,7 +222,7 @@ export function renderPage(rawPage, opts = {}) {
       }
       let inner;
       try {
-        inner = mod.render(block.data || {}, ctx);
+        inner = mod.render(localDefaults(mod, block.data || {}, lang), ctx);
       } catch (err) {
         console.error(`[otrelink] block "${block.type}" failed to render`, err);
         return '';
@@ -421,7 +422,7 @@ export function hydratePage(container, rawPage, opts = {}) {
     const mod = blockTypes.get(el.dataset.blockType);
     const block = byId.get(el.dataset.blockId);
     if (mod?.hydrate && block) {
-      try { mod.hydrate(el, block.data, { blockId: block.id, mode: opts.mode, page, apiBase: opts.apiBase ?? '' }); } catch (err) { console.error(err); }
+      try { mod.hydrate(el, localDefaults(mod, block.data || {}, lang), { blockId: block.id, mode: opts.mode, page, apiBase: opts.apiBase ?? '' }); } catch (err) { console.error(err); }
     }
   }
 
