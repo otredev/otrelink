@@ -3,7 +3,12 @@
 // so the page's title, description and image are written into the HTML here, before it
 // is sent: the app shell (index.html) + this page's data from the API (cached 5 min).
 // Needs the VITE_API_URL variable (the same one the build uses).
+// The page itself is rendered here too (same renderer as the app), so search engines and AI
+// crawlers that don't run JavaScript read the real content; the app then takes it over.
 // Anything that isn't a page (a file such as /sw.js or /favicon.svg) passes through untouched.
+
+import { renderPage, contentStamp } from '../packages/core/src/render.js';
+import { pageLanguage } from '../packages/core/src/translate.js';
 
 const SECURITY_HEADERS = {
   // Same as public/_headers, which Cloudflare doesn't apply to Function responses.
@@ -31,7 +36,9 @@ async function loadPage(api, slug, request) {
     });
     if (res.status === 404) return { missing: true };
     if (!res.ok) return {};
-    return { page: (await res.json()).page };
+    // The raw text gives the stamp the app compares to reuse this HTML (see main.js).
+    const text = await res.text();
+    return { page: JSON.parse(text).page, stamp: contentStamp(text) };
   } catch {
     return {};
   }
@@ -39,6 +46,12 @@ async function loadPage(api, slug, request) {
 
 export async function onRequestGet({ request, params, env, next }) {
   const slug = String(params.slug || '');
+  // /@username → /username (one address per page).
+  if (/^@[\w-]{1,60}$/.test(slug)) {
+    const to = new URL(request.url);
+    to.pathname = `/${slug.slice(1)}`;
+    return Response.redirect(to.toString(), 301);
+  }
   // Files (sw.js, favicon.svg, 404.html…) and anything that can't be a page.
   if (!slug || slug.includes('.') || !/^[\w-]{1,60}$/.test(slug)) return next();
   // Google Search Console check (public/google3d948c8e4fd24b20.html): Cloudflare Pages serves
@@ -49,7 +62,7 @@ export async function onRequestGet({ request, params, env, next }) {
   const shell = await env.ASSETS.fetch(new URL('/', request.url));
   if (!api || !shell.ok) return shell;
 
-  const { page, missing } = await loadPage(api, slug.toLowerCase(), request);
+  const { page, missing, stamp } = await loadPage(api, slug.toLowerCase(), request);
   const headers = new Headers(shell.headers);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
   headers.set('Cache-Control', 'public, max-age=0, must-revalidate');
@@ -74,9 +87,29 @@ export async function onRequestGet({ request, params, env, next }) {
     ['name', 'twitter:title', title], ['name', 'twitter:description', desc],
     ...(image ? [['name', 'twitter:image', image], ['property', 'og:image:alt', title]] : []),
   ];
+  // Same options as the app (main.js), in the page's own language.
+  const lang = pageLanguage(page);
+  let body = '';
+  try {
+    const home = String(env.VITE_HOME_URL || api);
+    const r = renderPage(page, { mode: 'live', lang, footerUrl: home, legalUrl: api, apiBase: api });
+    const fonts = r.fontsHref ? `<link rel="stylesheet" href="${r.fontsHref.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">` : '';
+    body = `${fonts}<style>${r.css.replace(/<\/style/gi, '<\\/style')}</style>${r.html}`;
+  } catch (err) {
+    console.error('[otrelink] server render failed', err); // the app still renders it in the browser
+  }
+
   const attr = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
   const html = new HTMLRewriter()
+    .on('html', { element(el) { el.setAttribute('lang', lang); } })
+    .on('#app', {
+      element(el) {
+        if (!body) return;
+        el.setInnerContent(body, { html: true });
+        el.setAttribute('data-ssr', `${lang}:${stamp}`);
+      },
+    })
     .on('title', { element(el) { el.setInnerContent(title); } })
     .on('meta[name="description"], meta[property^="og:"]', {
       element(el) {

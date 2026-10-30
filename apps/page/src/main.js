@@ -1,6 +1,6 @@
 // Otrelink public page. Plain JavaScript: fetch the page, render it with the
 // shared renderer from @otrelink/core, and send analytics beacons.
-import { mountPage, resolveDesign, pickLanguage, localizePage } from '@otrelink/core';
+import { mountPage, hydratePage, contentStamp, resolveDesign, pickLanguage, localizePage } from '@otrelink/core';
 import { getGeo, visitContext, privacyMode } from './geo.js';
 import { setupNotify, addAppLinks } from './notify.js';
 import { setupFooter } from './footer.js';
@@ -74,11 +74,16 @@ async function main() {
     const res = await fetch(`${API}/api/public/${encodeURIComponent(slug)}`);
     if (res.status === 404) return showState('Page not found', `There's no page at /${slug} yet.`);
     if (!res.ok) throw new Error(String(res.status));
-    const { page } = await res.json();
+    const text = await res.text();
+    const { page } = JSON.parse(text);
     // Second language: ?lang=, the visitor's last choice or their browser's language.
     let lang = pickLanguage(page, window);
     setMeta(localizePage(page, lang));
-    mountPage(app, page, {
+    // The server already rendered this page (functions/[slug].js): keep that HTML when it
+    // was made from the same data and language, so nothing redraws; otherwise render again.
+    const reuse = app.dataset.ssr === `${lang}:${contentStamp(text)}`;
+    delete app.dataset.ssr;
+    (reuse ? hydratePage : mountPage)(app, page, {
       mode: 'live',
       lang,
       // The ES / EN switch re-renders in place; keep the tab title in that language.

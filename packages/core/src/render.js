@@ -298,6 +298,17 @@ export function renderPage(rawPage, opts = {}) {
 }
 
 /**
+ * Short fingerprint of a text (FNV-1a, hex). The server-rendered page carries the stamp of
+ * the page data it used; the app reuses that HTML only when its own data has the same stamp.
+ */
+export function contentStamp(text) {
+  let h = 0x811c9dc5;
+  const s = String(text || '');
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16);
+}
+
+/**
  * Render a page into a DOM container and wire up behavior.
  * Works in any document (main page or the dashboard's preview iframe).
  * @param {Element} container
