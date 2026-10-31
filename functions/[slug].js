@@ -36,6 +36,9 @@ async function loadPage(api, slug, request) {
         'X-Forwarded-For': request.headers.get('CF-Connecting-IP') || '',
       },
       cf: { cacheTtlByStatus: { '200-299': 300, '404': 60, '500-599': 0 }, cacheEverything: true },
+      // The API can take a minute to wake up: don't keep visitors and search engines waiting
+      // (the app shell still loads the page in the browser).
+      signal: AbortSignal.timeout(8000),
     });
     if (res.status === 404) return { missing: true };
     if (!res.ok) return {};

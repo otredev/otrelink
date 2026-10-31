@@ -1,16 +1,11 @@
 // Cloudflare Pages Function: /llms.txt (https://llmstxt.org) — a short guide for AI
 // assistants: what this site is and every listed page, linked to its Markdown version
-// (/<slug>.md, see [slug].js). Same pages as the sitemap. Needs the VITE_API_URL variable.
-export async function onRequestGet({ request, env }) {
-  const api = String(env.VITE_API_URL || '').replace(/\/$/, '');
+// (/<slug>.md, see [slug].js). Same pages as the sitemap (or its backup when the API is slow).
+import { sitemapPages } from './sitemap.xml.js';
+
+export async function onRequestGet({ request, env, waitUntil }) {
   const origin = new URL(request.url).origin;
-  let pages = [];
-  if (api) {
-    try {
-      const res = await fetch(`${api}/api/public/sitemap`, { headers: { Accept: 'application/json' }, cf: { cacheTtlByStatus: { '200-299': 3600, '400-599': 0 }, cacheEverything: true } });
-      if (res.ok) pages = (await res.json()).pages || [];
-    } catch { /* still a valid file, without the list */ }
-  }
+  const pages = await sitemapPages(env, waitUntil);
   const one = (s) => String(s || '').replace(/\s+/g, ' ').replace(/[[\]]/g, '').trim();
   const list = pages
     .filter((p) => /^[\w-]{1,60}$/.test(p.slug || ''))
