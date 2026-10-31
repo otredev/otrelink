@@ -1,10 +1,10 @@
 'use client';
-// Ctrl+K / ⌘K search in the editor: jump to any tab, setting or action by typing a few
-// words, in English or Spanish ("dirección", "fuente", "idioma"…). Fields are found by their
-// label and highlighted after the jump.
+// Editor search (Ctrl+K / ⌘K): a box at the top of the side menu. While you type, the
+// results replace the tabs below it: any tab, setting or action, found by a few words in
+// English or Spanish ("dirección", "fuente", "idioma"…). A field is highlighted after the jump.
 // To make something easier to find: add words to SECTION_WORDS, FIELD_WORDS or GROUP_WORDS.
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, CornerDownLeft, Settings2 } from 'lucide-react';
+import { forwardRef, useEffect, useMemo, useState } from 'react';
+import { Search, CornerDownLeft, Settings2, X } from 'lucide-react';
 import { profileFields, settingsFields, designGroups } from '@otrelink/core';
 import { sections } from '@/sections';
 import { SEO_SETTING_KEYS } from '@/sections/SeoSection';
@@ -89,69 +89,78 @@ export function revealField(label) {
   setTimeout(look, 30);
 }
 
-export default function CommandPalette({ open, onClose, go, actions }) {
+/**
+ * Search box + results. `children` (the tabs) show while the box is empty.
+ * The parent focuses it through the ref (Ctrl+K).
+ */
+const EditorSearch = forwardRef(function EditorSearch({ go, actions, shortcut, onDone, autoFocus, children }, inputRef) {
   const index = useMemo(buildIndex, []);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
-  const inputRef = useRef(null);
-  const listRef = useRef(null);
+  const [listEl, setListEl] = useState(null);
 
   const actionItems = useMemo(() => actions.map((a) => ({ ...a, kind: 'action', key: `a:${a.id}`, hay: norm(`${a.label} ${a.words}`), nlabel: norm(a.label) })), [actions]);
-  const results = useMemo(() => {
-    const q = norm(query);
-    const acts = q ? actionItems.filter((a) => q.split(/\s+/).every((t) => a.hay.includes(t))) : actionItems;
-    return [...search(index, query), ...acts];
-  }, [index, actionItems, query]);
+  const q = norm(query);
+  const results = useMemo(() => (q
+    ? [...search(index, q), ...actionItems.filter((a) => q.split(/\s+/).every((t) => a.hay.includes(t)))]
+    : []), [index, actionItems, q]);
 
-  useEffect(() => { if (open) { setQuery(''); setActive(0); setTimeout(() => inputRef.current?.focus(), 0); } }, [open]);
-  useEffect(() => { setActive(0); }, [query]);
-  useEffect(() => { listRef.current?.querySelector(`[data-i="${active}"]`)?.scrollIntoView({ block: 'nearest' }); }, [active]);
+  useEffect(() => { setActive(0); }, [q]);
+  useEffect(() => { listEl?.querySelector(`[data-i="${active}"]`)?.scrollIntoView({ block: 'nearest' }); }, [active, listEl]);
 
-  if (!open) return null;
-
+  const clear = () => { setQuery(''); onDone?.(); };
   const choose = (it) => {
     if (!it) return;
-    onClose();
+    setQuery('');
+    inputRef?.current?.blur();
+    onDone?.();
     if (it.kind === 'action') return it.run();
     go(it.section);
     if (it.kind === 'field') revealField(it.label);
   };
   const onKey = (e) => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(results.length - 1, a + 1)); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
+    if (e.key === 'ArrowDown' && results.length) { e.preventDefault(); setActive((a) => Math.min(results.length - 1, a + 1)); }
+    else if (e.key === 'ArrowUp' && results.length) { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
     else if (e.key === 'Enter') { e.preventDefault(); choose(results[active]); }
-    else if (e.key === 'Escape') { e.preventDefault(); onClose(); }
+    else if (e.key === 'Escape') { e.preventDefault(); clear(); e.currentTarget.blur(); }
   };
 
   return (
-    <div className="fixed inset-0 z-[60] bg-ink/30 backdrop-blur-[2px] flex items-start justify-center p-3 pt-[12vh]" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label="Search the editor" className="w-full max-w-lg rounded-3xl bg-panel border border-line shadow-2xl overflow-hidden">
-        <div className="flex items-center gap-3 px-4 border-b border-line/70">
-          <Search size={18} className="text-muted shrink-0" />
-          <input ref={inputRef} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKey}
-            placeholder="Search tabs, settings and actions…" aria-label="Search" role="combobox" aria-expanded="true" aria-controls="ol-cmdk-list"
-            aria-activedescendant={results[active] ? `ol-cmdk-${active}` : undefined}
-            className="flex-1 h-14 bg-transparent outline-none text-[15px] min-w-0" />
-          <kbd className="hidden sm:inline text-[11px] text-muted border border-line rounded-md px-1.5 py-0.5">Esc</kbd>
+    <>
+      <div className="px-4 pt-4 pb-2 shrink-0">
+        <div className="flex items-center gap-2 h-9 px-3 rounded-xl border border-line bg-panel focus-within:border-accent">
+          <Search size={15} className="text-muted shrink-0" />
+          <input ref={inputRef} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKey} autoFocus={autoFocus}
+            placeholder="Search" aria-label="Search tabs, settings and actions" role="combobox" aria-expanded={Boolean(q)}
+            aria-controls="ol-search-list" aria-activedescendant={q && results[active] ? `ol-search-${active}` : undefined}
+            className="flex-1 min-w-0 bg-transparent outline-none text-sm" />
+          {query
+            ? <button type="button" onClick={() => { clear(); inputRef?.current?.focus(); }} aria-label="Clear search" className="text-muted hover:text-ink cursor-pointer"><X size={14} /></button>
+            : shortcut && <kbd className="text-[10px] font-semibold text-muted border border-line rounded px-1 py-px shrink-0">{shortcut}</kbd>}
         </div>
-        <ul id="ol-cmdk-list" ref={listRef} role="listbox" className="max-h-[min(420px,60vh)] overflow-y-auto overscroll-contain p-2">
-          {results.length === 0 && <li className="px-3 py-8 text-center text-sm text-muted">No results for “{query}”</li>}
+      </div>
+      {q ? (
+        <ul id="ol-search-list" ref={setListEl} role="listbox" aria-label="Search results" className="ol-thin-scroll flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-4 space-y-0.5">
+          {results.length === 0 && <li className="px-3 py-6 text-center text-sm text-muted">No results for “{query}”</li>}
           {results.map((it, i) => {
             const Icon = it.icon || Settings2;
             return (
-              <li key={it.key} id={`ol-cmdk-${i}`} data-i={i} role="option" aria-selected={i === active}
-                onMouseMove={() => setActive(i)} onClick={() => choose(it)}
-                className={cx('flex items-center gap-3 px-3 h-11 rounded-xl cursor-pointer text-sm', i === active ? 'bg-accent-soft text-accent-ink' : 'text-ink')}>
-                <Icon size={16} className={cx('shrink-0', i === active ? '' : 'text-muted')} />
-                <span className="font-medium truncate">{it.label}</span>
-                <span className="ml-auto text-xs text-muted truncate">{it.kind === 'action' ? it.hint : it.kind === 'section' ? 'Tab' : it.context}</span>
-                {i === active && <CornerDownLeft size={14} className="shrink-0" />}
+              <li key={it.key} id={`ol-search-${i}`} data-i={i} role="option" aria-selected={i === active}
+                onMouseMove={() => setActive(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(it)}
+                className={cx('flex items-center gap-2.5 px-3 py-2 rounded-xl cursor-pointer text-sm', i === active ? 'bg-accent-soft text-accent-ink' : 'text-ink hover:bg-panel/60')}>
+                <Icon size={16} className={cx('shrink-0', i !== active && 'text-muted')} />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium truncate">{it.label}</span>
+                  <span className="block text-[11px] text-muted truncate">{it.kind === 'action' ? it.hint : it.kind === 'section' ? 'Tab' : it.context}</span>
+                </span>
+                {i === active && <CornerDownLeft size={13} className="shrink-0" />}
               </li>
             );
           })}
         </ul>
-      </div>
-    </div>
+      ) : children}
+    </>
   );
-}
+});
 
+export default EditorSearch;

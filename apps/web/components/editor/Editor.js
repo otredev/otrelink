@@ -11,7 +11,7 @@ import { sections } from '@/sections';
 import { Button, IconButton, cx } from '../ui';
 import Preview from '../Preview';
 import { useHistory } from './useHistory';
-import CommandPalette from './CommandPalette';
+import EditorSearch from './EditorSearch';
 
 const contentOf = (p) => JSON.stringify({ s: p.slug, a: p.profile, b: p.socials, c: p.blocks, d: p.design, e: p.settings });
 const isTyping = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
@@ -23,8 +23,10 @@ export default function Editor({ initialPage, pageUrl, plan, account }) {
   const [notice, setNotice] = useState(null);
   const [tab, setTab] = useState('links');
   const [mobilePreview, setMobilePreview] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
+  // Phones have no side menu: the search opens as a bar under the top bar.
+  const [mobileSearch, setMobileSearch] = useState(false);
   const navRef = useRef(null);
+  const searchRef = useRef(null);
   const [replay, setReplay] = useState(0);
   const [analytics, setAnalytics] = useState(null);
   const [pendingBookings, setPendingBookings] = useState(0);
@@ -108,8 +110,12 @@ export default function Editor({ initialPage, pageUrl, plan, account }) {
       const mod = e.metaKey || e.ctrlKey;
       if (!mod) return;
       const k = e.key.toLowerCase();
-      // Ctrl+K / ⌘K: search (works while typing too).
-      if (k === 'k') { e.preventDefault(); setSearchOpen((o) => !o); }
+      // Ctrl+K / ⌘K: the search box at the top of the side menu (works while typing too).
+      if (k === 'k') {
+        e.preventDefault();
+        if (window.matchMedia('(min-width: 1024px)').matches) { searchRef.current?.focus(); searchRef.current?.select(); }
+        else setMobileSearch(true);
+      }
       else if (k === 's') { e.preventDefault(); if (!saving) save(); }
       else if (k === 'z' && !isTyping(document.activeElement)) { e.preventDefault(); e.shiftKey ? redo() : undo(); }
       else if (k === 'y' && !isTyping(document.activeElement)) { e.preventDefault(); redo(); }
@@ -160,7 +166,7 @@ export default function Editor({ initialPage, pageUrl, plan, account }) {
               {notice?.type === 'error' ? notice.text : saving ? 'Saving…' : dirty ? 'Unsaved changes' : notice?.text || `Saved · ${liveUrl.replace(/^https?:\/\//, '')}`}
             </p>
           </div>
-          <IconButton label={`Search (${shortcut})`} onClick={() => setSearchOpen(true)} className="lg:hidden"><Search size={18} /></IconButton>
+          <IconButton label="Search" onClick={() => setMobileSearch((o) => !o)} className="lg:hidden" aria-expanded={mobileSearch}><Search size={18} /></IconButton>
           <IconButton label="Undo (Ctrl+Z)" onClick={undo} disabled={!canUndo}><Undo2 size={18} /></IconButton>
           <IconButton label="Redo (Ctrl+Shift+Z)" onClick={redo} disabled={!canRedo}><Redo2 size={18} /></IconButton>
           <ThemeToggle className="size-9" />
@@ -173,18 +179,20 @@ export default function Editor({ initialPage, pageUrl, plan, account }) {
             {saving ? 'Saving' : 'Save'}
           </Button>
         </div>
+        {mobileSearch && (
+          <div className="lg:hidden flex flex-col max-h-[60vh] border-t border-line/70">
+            <EditorSearch go={go} actions={searchActions} onDone={() => setMobileSearch(false)} autoFocus>
+              <p className="px-4 pb-3 text-xs text-muted">Type to find a tab, a setting or an action.</p>
+            </EditorSearch>
+          </div>
+        )}
       </header>
 
       <div className="lg:grid lg:grid-cols-[200px_minmax(0,1fr)_440px] xl:grid-cols-[220px_minmax(0,1fr)_500px]">
         {/* Desktop nav */}
         <nav ref={navRef} className="hidden lg:flex flex-col sticky top-16 self-start h-[calc(100vh-4rem)]" aria-label="Editor sections">
-          <div className="px-4 pt-4 pb-2">
-            <button type="button" onClick={() => setSearchOpen(true)}
-              className="w-full flex items-center gap-2 h-9 px-3 rounded-xl border border-line bg-panel text-sm text-muted hover:text-ink hover:border-ink/30 cursor-pointer">
-              <Search size={15} /> <span className="mr-auto">Search</span>
-              <kbd className="text-[10px] font-semibold border border-line rounded px-1 py-px">{shortcut}</kbd>
-            </button>
-          </div>
+          {/* Search box; while it has text, the results replace the tabs. */}
+          <EditorSearch ref={searchRef} go={go} actions={searchActions} shortcut={shortcut}>
           {/* Scrolls when the tabs don't fit the window. */}
           <ul className="ol-thin-scroll flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-1 px-4 pb-4">
             {sections.map((s, i) => (
@@ -207,6 +215,7 @@ export default function Editor({ initialPage, pageUrl, plan, account }) {
               </li>
             ))}
           </ul>
+          </EditorSearch>
         </nav>
 
         {/* Section content */}
@@ -242,7 +251,6 @@ export default function Editor({ initialPage, pageUrl, plan, account }) {
       <button type="button" onClick={() => setMobilePreview(true)} className="lg:hidden fixed right-4 bottom-24 z-30 inline-flex items-center gap-2 h-11 px-4 rounded-full bg-ink text-white text-sm font-semibold shadow-lg cursor-pointer">
         <Eye size={17} /> Preview
       </button>
-      <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} go={go} actions={searchActions} />
       {mobilePreview && (
         <div className="lg:hidden fixed inset-0 z-50 dot-canvas flex flex-col items-center justify-center p-4" role="dialog" aria-label="Preview">
           <IconButton label="Close preview" onClick={() => setMobilePreview(false)} className="absolute top-4 right-4 bg-panel size-10"><X size={20} /></IconButton>
