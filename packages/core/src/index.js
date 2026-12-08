@@ -50,5 +50,6 @@ export * from './markdown.js';
 export * from './business.js';
 export * from './seo-score.js';
 export * from './ai-sources.js';
+export * from './variables.js';
 export * from './docs.js';
 export * from './templates.js';

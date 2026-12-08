@@ -8,6 +8,7 @@
 //   design:  { theme, ...design fields, wallpaper: { type, ...wallpaper fields } },
 //   settings:{ published, language, translateButton, seoTitle, seoDescription, ogImage, hideFooter, noIndex, explore, noSelect, noRightClick, sensitive, sensitiveMessage }
 //   translations: { es: { profile, settings, blocks: { [blockId]: {...} } } } — the second language (translate.js)
+//   variables: [{ id, key, value }] — values used anywhere as {{key}} (variables.js)
 //   today:   { status, place, address, lat, lon, note, until, placeAt, soldOut, ordersPaused, updatedAt }
 //            set from the dashboard "Today" panel, saved apart from the rest (see sanitizeToday)
 // }
@@ -21,6 +22,7 @@ import { uid } from './util/html.js';
 import { MAX_DEPTH } from './tree.js';
 import { sanitizeTranslations } from './translate.js';
 import { businessFields } from './business.js';
+import { sanitizeVariables } from './variables.js';
 
 export const profileFields = [
   { key: 'title', type: 'text', label: 'Title', max: 60, default: '' },
@@ -187,6 +189,7 @@ export function sanitizePage(input = {}) {
     settings,
     // The owner's texts in the second language (see translate.js).
     translations: sanitizeTranslations(input.translations, { blocks, language: settings.language, profileFields, settingsFields }),
+    variables: sanitizeVariables(input.variables),
   };
 }
 

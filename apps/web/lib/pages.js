@@ -7,7 +7,7 @@ import { pushConfigured } from './notify.js';
 export const toDashboardPage = (p) => ({
   id: p.id, slug: p.slug, profile: p.profile, socials: p.socials, blocks: p.blocks,
   // New design options get their default values on pages saved before they existed.
-  design: resolveDesign(p.design || {}), settings: p.settings, translations: p.translations || {}, createdAt: p.createdAt, updatedAt: p.updatedAt,
+  design: resolveDesign(p.design || {}), settings: p.settings, translations: p.translations || {}, variables: p.variables || [], createdAt: p.createdAt, updatedAt: p.updatedAt,
   today: sanitizeToday(p.today),
 });
 

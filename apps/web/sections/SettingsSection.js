@@ -82,8 +82,8 @@ export default function SettingsSection({ ed }) {
   const [importErr, setImportErr] = useState('');
 
   const exportJson = () => {
-    const { profile, socials, blocks, design, settings, translations, slug } = page;
-    const blob = new Blob([JSON.stringify({ otrelink: 1, slug, profile, socials, blocks, design, settings, translations }, null, 2)], { type: 'application/json' });
+    const { profile, socials, blocks, design, settings, translations, variables, slug } = page;
+    const blob = new Blob([JSON.stringify({ otrelink: 1, slug, profile, socials, blocks, design, settings, translations, variables }, null, 2)], { type: 'application/json' });
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `${page.slug}.otrelink.json` });
     a.click();
     URL.revokeObjectURL(a.href);
@@ -94,7 +94,7 @@ export default function SettingsSection({ ed }) {
     try {
       const data = JSON.parse(await file.text());
       if (!data || typeof data !== 'object' || !Array.isArray(data.blocks)) throw new Error();
-      set((p) => ({ ...p, profile: data.profile ?? p.profile, socials: data.socials ?? p.socials, blocks: data.blocks, design: data.design ?? p.design, settings: data.settings ?? p.settings, translations: data.translations ?? {} }));
+      set((p) => ({ ...p, profile: data.profile ?? p.profile, socials: data.socials ?? p.socials, blocks: data.blocks, design: data.design ?? p.design, settings: data.settings ?? p.settings, translations: data.translations ?? {}, variables: data.variables ?? p.variables ?? [] }));
     } catch {
       setImportErr('That file is not an Otrelink export.');
     }

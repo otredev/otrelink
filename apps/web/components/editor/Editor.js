@@ -13,7 +13,7 @@ import Preview from '../Preview';
 import { useHistory } from './useHistory';
 import EditorSearch from './EditorSearch';
 
-const contentOf = (p) => JSON.stringify({ s: p.slug, a: p.profile, b: p.socials, c: p.blocks, d: p.design, e: p.settings });
+const contentOf = (p) => JSON.stringify({ s: p.slug, a: p.profile, b: p.socials, c: p.blocks, d: p.design, e: p.settings, f: p.variables || [], g: p.translations || {} });
 const isTyping = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
 
 export default function Editor({ initialPage, pageUrl, plan, account }) {
@@ -90,7 +90,7 @@ export default function Editor({ initialPage, pageUrl, plan, account }) {
     try {
       const { page: fresh } = await api(`/api/pages/${draft.id}`, {
         method: 'PUT',
-        body: { slug: draft.slug, profile: draft.profile, socials: draft.socials, blocks: draft.blocks, design: draft.design, settings: draft.settings, translations: draft.translations || {} },
+        body: { slug: draft.slug, profile: draft.profile, socials: draft.socials, blocks: draft.blocks, design: draft.design, settings: draft.settings, translations: draft.translations || {}, variables: draft.variables || [] },
       });
       setSaved({ json: contentOf(fresh), slug: fresh.slug });
       // Adopt the server's cleaned version only if nothing changed while saving.

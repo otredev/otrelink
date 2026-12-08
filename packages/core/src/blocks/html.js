@@ -9,6 +9,7 @@ import { esc } from '../util/html.js';
 import { googleFontsHref } from '../fonts.js';
 import { designCss, colorSchemeOf } from '../design.js';
 import { htmlToText } from '../seo.js';
+import { variablesOf } from '../variables.js';
 
 const SANDBOX = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-presentation allow-top-navigation-by-user-activation';
 
@@ -17,7 +18,7 @@ const safeCss = (s) => String(s || '').replace(/<\/style/gi, '<\\/style');
 const safeJs = (s) => String(s || '').replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
 
 /** The document that runs in the block. Reports its height to the page. */
-export function htmlBlockDoc(d, { id = '', design = null } = {}) {
+export function htmlBlockDoc(d, { id = '', design = null, vars = null } = {}) {
   const key = JSON.stringify(String(id)).replace(/</g, '\\u003c');
   const dark = design && colorSchemeOf(design) === 'dark';
   let pageStyle = '';
@@ -33,6 +34,8 @@ export function htmlBlockDoc(d, { id = '', design = null } = {}) {
     + `<meta name="color-scheme" content="${dark ? 'dark' : 'only light'}"><meta name="darkreader-lock"><base target="_blank">`
     + `<style>html{color-scheme:${dark ? 'dark' : 'only light'}}html,body{margin:0;padding:0;background:transparent}body{display:flow-root;overflow-x:hidden}img,video,iframe{max-width:100%}</style>`
     + pageStyle
+    // Page variables for the block's JavaScript: olVars.tasa, olVars.whatsapp… (variables.js).
+    + (vars && Object.keys(vars).length ? `<script>window.olVars=${JSON.stringify(vars).replace(/</g, '\\u003c')};</script>` : '')
     + (d.css ? `<style>${safeCss(d.css)}</style>` : '')
     + `</head><body>${d.html || ''}`
     + (d.js ? `<script>${safeJs(d.js)}\n</script>` : '')
@@ -85,7 +88,7 @@ export default {
     return `${d.title ? `<p class="ol-embed-title">${esc(d.title)}</p>` : ''}`
       + `<div class="ol-html${d.background === 'card' ? ' is-card' : ''}" style="${size}"${d.height ? '' : ' data-auto="1"'}>`
       // Same color-scheme as the frame's document, so its transparent background stays transparent.
-      + `<iframe style="color-scheme:${ctx.design && colorSchemeOf(ctx.design) === 'dark' ? 'dark' : 'light'}" sandbox="${SANDBOX}" srcdoc="${esc(htmlBlockDoc(d, { id: ctx.blockId, design: ctx.design }))}" title="${esc(title)}"`
+      + `<iframe style="color-scheme:${ctx.design && colorSchemeOf(ctx.design) === 'dark' ? 'dark' : 'light'}" sandbox="${SANDBOX}" srcdoc="${esc(htmlBlockDoc(d, { id: ctx.blockId, design: ctx.design, vars: variablesOf(ctx.page) }))}" title="${esc(title)}"`
       + ' allow="autoplay; encrypted-media; fullscreen; clipboard-write; picture-in-picture"></iframe></div>'
       // Server render: the frame's text for search engines and AI crawlers, which don't open
       // frames. The app removes it as soon as it loads, so visitors only see the frame.

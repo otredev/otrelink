@@ -14,6 +14,7 @@ const SECTION_WORDS = {
   links: 'blocks bloques enlaces botones agregar añadir contenido faq texto imagen video catalogo menu productos',
   profile: 'perfil nombre foto avatar bio biografia redes sociales social icons instagram whatsapp tiktok facebook',
   today: 'hoy ubicacion location abierto cerrado open closed agotado sold out food truck lugar',
+  variables: 'variables constantes valores reutilizar repetidos globales tasa precio telefono {{',
   seo: 'google buscadores busqueda search posicionamiento puntaje score descripcion titulo ficha negocio business direccion ciudad categoria ia ai chatgpt aeo geo compartir share vista previa preview',
   templates: 'plantillas diseño design',
   theme: 'tema temas colores colors',

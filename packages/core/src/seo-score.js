@@ -7,6 +7,7 @@ import { flattenBlocks } from './tree.js';
 import { businessOf, pageTitle, pageDescription } from './business.js';
 import { isThinPage } from './seo.js';
 import { pageLanguage } from './translate.js';
+import { applyVariables } from './variables.js';
 
 const len = (s) => String(s || '').trim().length;
 
@@ -58,7 +59,9 @@ const CHECKS = [
  *            checks: { id, label, weight, ok, tip }[] }}
  *   `blocked`: why search engines won't list the page at all ('' when they can).
  */
-export function seoReport(page) {
+export function seoReport(rawPage) {
+  // Scored as visitors see it: with the {{variables}} filled in.
+  const page = applyVariables(rawPage);
   const lang = pageLanguage(page);
   const blocks = flattenBlocks(page.blocks || []).filter((b) => b.enabled !== false);
   const ctx = {

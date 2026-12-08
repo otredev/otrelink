@@ -6,7 +6,7 @@
 //  `ed` = { page, set(updater, mergeKey), pageUrl, savedSlug, analytics, dirty, pendingBookings, pendingReviews, pendingOrders,
 //          refreshPending, plan, today, setToday }
 // ─────────────────────────────────────────────────────────────
-import { CalendarDays, ClipboardList, Star, Link2, UserRound, Palette, Image as ImageIcon, SlidersHorizontal, Settings, BarChart3, MapPin, ShoppingBag, Stamp, ReceiptText, LayoutTemplate, BellRing, Search } from 'lucide-react';
+import { CalendarDays, ClipboardList, Star, Link2, UserRound, Palette, Image as ImageIcon, SlidersHorizontal, Settings, BarChart3, MapPin, ShoppingBag, Stamp, ReceiptText, LayoutTemplate, BellRing, Search, Braces } from 'lucide-react';
 import LinksSection from './LinksSection';
 import ProfileSection from './ProfileSection';
 import ThemeSection from './ThemeSection';
@@ -24,12 +24,14 @@ import InvoicesSection from './InvoicesSection';
 import TemplatesSection from './TemplatesSection';
 import NotifySection from './NotifySection';
 import SeoSection from './SeoSection';
+import VariablesSection from './VariablesSection';
 
 export const sections = [
   // Build the page
   { id: 'links', label: 'Links', icon: Link2, Component: LinksSection, group: 'Page' },
   { id: 'profile', label: 'Profile', icon: UserRound, Component: ProfileSection, group: 'Page' },
   { id: 'today', label: 'Today', icon: MapPin, Component: TodaySection, group: 'Page' },
+  { id: 'variables', label: 'Variables', icon: Braces, Component: VariablesSection, group: 'Page' },
   { id: 'seo', label: 'SEO', icon: Search, Component: SeoSection, group: 'Page' },
   // Look
   { id: 'templates', label: 'Templates', icon: LayoutTemplate, Component: TemplatesSection, wide: true, group: 'Design' },

@@ -39,6 +39,11 @@ function normalizeUrl(value) {
   return safeUrl(v);
 }
 
+// A link, image, email or phone may be a {{name}} reference to a page variable
+// (variables.js): it is kept as written and checked again once the value is filled in.
+const VAR_REF = /\{\{\s*[a-zA-Z][a-zA-Z0-9_]{0,39}\s*\}\}/;
+const withVariable = (v, check) => (VAR_REF.test(str(v)) ? str(v).trim().replace(/[\s<>"'`]/g, '').slice(0, 2048) : check(v));
+
 export const fieldTypes = {
   text: {
     default: '',
@@ -55,14 +60,14 @@ export const fieldTypes = {
   },
   url: {
     default: '',
-    sanitize: (v) => normalizeUrl(v).slice(0, 2048),
+    sanitize: (v) => withVariable(v, (x) => normalizeUrl(x).slice(0, 2048)),
   },
   image: {
     default: '',
-    sanitize: (v) => {
-      const u = normalizeUrl(v);
+    sanitize: (v) => withVariable(v, (x) => {
+      const u = normalizeUrl(x);
       return /^(https?:|\/)/.test(u) ? u.slice(0, 2048) : '';
-    },
+    }),
   },
   // Uploaded file (PDF…). Same storage as images: an http(s) or relative URL.
   // Field props: accept ('application/pdf'), maxSize (bytes, informative).
@@ -75,14 +80,14 @@ export const fieldTypes = {
   },
   email: {
     default: '',
-    sanitize: (v) => {
-      const e = str(v).trim().slice(0, 254);
+    sanitize: (v) => withVariable(v, (x) => {
+      const e = str(x).trim().slice(0, 254);
       return /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(e) ? e : '';
-    },
+    }),
   },
   tel: {
     default: '',
-    sanitize: (v) => str(v).replace(/[^\d+()\-\s]/g, '').trim().slice(0, 32),
+    sanitize: (v) => withVariable(v, (x) => str(x).replace(/[^\d+()\-\s]/g, '').trim().slice(0, 32)),
   },
   number: {
     default: 0,

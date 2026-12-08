@@ -1,6 +1,6 @@
 // Otrelink public page. Plain JavaScript: fetch the page, render it with the
 // shared renderer from @otrelink/core, and send analytics beacons.
-import { mountPage, hydratePage, contentStamp, resolveDesign, pickLanguage, localizePage, pageTitle, pageDescription, visitReferrer } from '@otrelink/core';
+import { mountPage, hydratePage, contentStamp, resolveDesign, pickLanguage, displayPage, pageTitle, pageDescription, visitReferrer } from '@otrelink/core';
 import { getGeo, visitContext, privacyMode } from './geo.js';
 import { setupNotify, addAppLinks } from './notify.js';
 import { setupFooter } from './footer.js';
@@ -79,7 +79,7 @@ async function main() {
     const { page } = JSON.parse(text);
     // Second language: ?lang=, the visitor's last choice or their browser's language.
     let lang = pickLanguage(page, window);
-    setMeta(localizePage(page, lang), lang);
+    setMeta(displayPage(page, lang), lang);
     // The server already rendered this page (functions/[slug].js): keep that HTML when it
     // was made from the same data and language, so nothing redraws; otherwise render again.
     const reuse = app.dataset.ssr === `${lang}:${contentStamp(text)}`;
@@ -90,7 +90,7 @@ async function main() {
       mode: 'live',
       lang,
       // The ES / EN switch re-renders in place; keep the tab title in that language.
-      onLanguageChange: (l) => { lang = l; setMeta(localizePage(page, l), l); },
+      onLanguageChange: (l) => { lang = l; setMeta(displayPage(page, l), l); },
       footerUrl: HOME, // "Create your own Otrelink"
       legalUrl: API, // Cookies and Privacy pages live in the Otrelink app
       apiBase: API, // used by blocks that talk to the server (Booking)

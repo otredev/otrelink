@@ -8,10 +8,11 @@
 // Anything that isn't a page (a file such as /sw.js or /favicon.svg) passes through untouched.
 
 import { renderPage, contentStamp } from '../packages/core/src/render.js';
-import { pageLanguage, resolveLanguage, localizePage, hasSecondLanguage, otherLanguage } from '../packages/core/src/translate.js';
+import { pageLanguage, resolveLanguage, hasSecondLanguage, otherLanguage } from '../packages/core/src/translate.js';
 import { pageJsonLd, jsonLdScript, isThinPage } from '../packages/core/src/seo.js';
 import { pageMarkdown } from '../packages/core/src/markdown.js';
 import { pageTitle, pageDescription } from '../packages/core/src/business.js';
+import { displayPage } from '../packages/core/src/variables.js';
 
 const SECURITY_HEADERS = {
   // Same as public/_headers, which Cloudflare doesn't apply to Function responses.
@@ -91,7 +92,8 @@ export async function onRequestGet({ request, params, env, next }) {
   const reqUrl = new URL(request.url);
   const source = pageLanguage(page);
   const lang = resolveLanguage(page, reqUrl.searchParams.get('lang'));
-  const shown = localizePage(page, lang);
+  // In the language shown, with the page variables ({{name}}) filled in.
+  const shown = displayPage(page, lang);
   const s = shown.settings || {};
   const p = shown.profile || {};
   // The owner's SEO title, or "Name · Category in City" from the business info.
@@ -187,5 +189,5 @@ async function markdown(slug, { request, env, next }) {
     'X-Robots-Tag': 'noindex',
   });
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
-  return new Response(pageMarkdown(localizePage(page, lang), { url, lang }), { headers });
+  return new Response(pageMarkdown(displayPage(page, lang), { url, lang }), { headers });
 }

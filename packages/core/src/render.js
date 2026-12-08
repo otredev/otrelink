@@ -15,6 +15,7 @@ import { verifiedSvg, icon } from './icons.js';
 import { navItems } from './nav.js';
 import { flattenBlocks } from './tree.js';
 import { localDefaults } from './default-labels.js';
+import { displayPage } from './variables.js';
 import { PAGE_LANGUAGES, pageLanguage, otherLanguage, localizePage, resolveLanguage, rememberLanguage } from './translate.js';
 
 const BASE_CSS = `
@@ -187,7 +188,8 @@ function renderFooter(page, lang, opts = {}) {
 export function renderPage(rawPage, opts = {}) {
   // Second language: render the owner's translation when `opts.lang` asks for it.
   const lang = resolveLanguage(rawPage, opts.lang);
-  const page = localizePage(rawPage, lang);
+  // In the language shown, with the page variables ({{name}}) filled in.
+  const page = displayPage(rawPage, lang);
   const mode = opts.mode || 'live';
   const now = opts.now ?? Date.now();
   const animate = opts.animate ?? mode !== 'preview';
@@ -359,7 +361,8 @@ export function applyColorScheme(doc, scheme) {
  */
 export function hydratePage(container, rawPage, opts = {}) {
   const lang = resolveLanguage(rawPage, opts.lang);
-  const page = localizePage(rawPage, lang);
+  // In the language shown, with the page variables ({{name}}) filled in.
+  const page = displayPage(rawPage, lang);
   // The dashboard preview lives inside the dashboard document: it must not change it.
   if (opts.colorScheme !== false) applyColorScheme(container.ownerDocument, colorSchemeOf(resolveDesign(page.design)));
   if (opts.mode === 'live' && container.ownerDocument?.documentElement) container.ownerDocument.documentElement.lang = lang;
