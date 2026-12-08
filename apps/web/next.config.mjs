@@ -1,5 +1,10 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+
+  experimental: {
+    cpus: 2,
+  },
+
   // The shared module system is plain ESM source; let Next compile it.
   transpilePackages: ['@otrelink/core', '@otrelink/mcp'],
   // esbuild bundles the runtime of exported websites at request time (native binary).
