@@ -386,6 +386,20 @@ Dashboard aparte en la carpeta `../Otrelink-Admin`: usuarios, planes y features 
 - **Otrelink-Admin** → app Next.js aparte; apunta a esta app con `OTRELINK_API_URL` y `OTRELINK_ADMIN_API_KEY`.
 
 
+### Páginas públicas sin Render
+
+Render queda solo para el dashboard (editar). Las páginas públicas se muestran desde Cloudflare:
+
+- **Copias en R2** (bucket `MEDIA`): cada vez que una página o el plan de su dueño cambia, la app escribe `pages/<slug>.json` con lo mismo que responde `GET /api/public/<slug>` (o `{ "missing": true }` si no se puede ver). `functions/[slug].js` la lee de ahí y la incluye en el HTML (`<script id="ol-page">`), así que ni Cloudflare ni el navegador le piden nada a Render. También `seo/sitemap-pages.json` (sitemap y `llms.txt`) y `lists/explore.json` (Explore, cada 10 min con el cron). Código: `apps/web/lib/snapshots.js`, `lib/db/with-snapshots.js`, `lib/public-lists.js`.
+  - Una página sin copia (publicada antes de este cambio) se pide a la API una vez y la API escribe la copia. Para escribirlas todas de una vez: `curl -X POST https://otrelink.onrender.com/api/admin/snapshots -H "Authorization: Bearer $ADMIN_API_KEY"`.
+  - Con la variable `PAGES_FROM_COPIES=only` en Cloudflare, una página sin copia es 404 sin consultar a Render (actívala cuando todas tengan copia).
+- **DB Worker** (`workers/db`): un Worker con un Durable Object que mantiene abierta una conexión a MongoDB Atlas (como ChatNote). Hoy recibe las visitas y clics (`functions/api/public/track.js`); las demás funciones públicas (reseñas, encuestas, pedidos, reservas, fidelidad, notificaciones, denuncias) se mudan en las siguientes fases. Sin el Worker, todo sigue yendo a Render.
+  1. `cd workers/db && npx wrangler deploy`
+  2. `npx wrangler secret put MONGODB_URI` (la misma de Render). Si tu base no se llama `otrelink`, cambia `MONGODB_DB` en `wrangler.jsonc`.
+  3. En MongoDB Atlas → Network Access debe estar `0.0.0.0/0` (Cloudflare no tiene IPs fijas).
+  4. En el proyecto de Pages → Settings → Bindings → **Durable Object**: nombre `DB`, Worker `otrelink-db`, clase `Database`. Opcional: variable `DB_LOCATION` (p. ej. `enam`) cerca de la región de Atlas. Vuelve a desplegar Pages.
+  - Plan gratis de Cloudflare: los Durable Objects con SQLite están incluidos; la conexión se abre una vez y se reutiliza.
+
 ## 📌 Pendientes importantes (tener en mente)
 
 ### 1. ✅ Vista previa al compartir — resuelto

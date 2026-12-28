@@ -35,7 +35,10 @@ const geoReady = getGeo().then((g) => { geo = g; return g; });
 
 function track(pageId, payload) {
   const body = JSON.stringify({ pageId, visitor: visitorId(), ...visitContext(), ...(geo || {}), ...payload });
-  const url = `${API}/api/public/track`;
+  // Served by Cloudflare (the page data came embedded, see functions/[slug].js): to this
+  // site, which writes it to MongoDB without Render (functions/api/public/track.js).
+  // Elsewhere (local dev, GitHub Pages): to the API.
+  const url = document.getElementById('ol-page') ? '/api/public/track' : `${API}/api/public/track`;
   // sendBeacon survives navigation; text/plain avoids a CORS preflight.
   if (navigator.sendBeacon?.(url, new Blob([body], { type: 'text/plain' }))) return;
   fetch(url, { method: 'POST', body, keepalive: true, headers: { 'Content-Type': 'text/plain' } }).catch(() => {});
@@ -72,11 +75,19 @@ async function main() {
   const slug = getSlug();
   if (!slug) return showState('Otrelink', 'Add a username to the URL, like /yourname.');
   try {
-    const res = await fetch(`${API}/api/public/${encodeURIComponent(slug)}`);
-    if (res.status === 404) return showState('Page not found', `There's no page at /${slug} yet.`);
-    if (!res.ok) throw new Error(String(res.status));
-    const text = await res.text();
-    const { page } = JSON.parse(text);
+    // The server put the page data in the HTML (functions/[slug].js, from the copy in R2):
+    // no request to the API. Without it (local dev, ?u=…), ask the API.
+    const embedded = document.getElementById('ol-page');
+    let text = embedded && embedded.dataset.slug === slug.toLowerCase() ? embedded.textContent : '';
+    if (!text) {
+      const res = await fetch(`${API}/api/public/${encodeURIComponent(slug)}`);
+      if (res.status === 404) return showState('Page not found', `There's no page at /${slug} yet.`);
+      if (!res.ok) throw new Error(String(res.status));
+      text = await res.text();
+    }
+    const data = JSON.parse(text);
+    if (data.missing || !data.page) return showState('Page not found', `There's no page at /${slug} yet.`);
+    const { page } = data;
     // Second language: ?lang=, the visitor's last choice or their browser's language.
     let lang = pickLanguage(page, window);
     setMeta(displayPage(page, lang), lang);

@@ -13,6 +13,7 @@ import { handler, json, error } from '@/lib/http';
 import { downgradeEnded } from '@/lib/billing';
 import { endProTrials } from '@/lib/referrals';
 import { runDueBroadcasts } from '@/lib/broadcast';
+import { refreshListsIfOld } from '@/lib/public-lists';
 
 const LONGEST = Math.max(...Object.values(REMINDER_PRESETS).flatMap((p) => p.minutes), 0);
 
@@ -64,7 +65,9 @@ async function run(req) {
   const trialsEnded = await endProTrials(db, new Date(now)).catch((err) => { console.error('[otrelink] free Pro end failed:', err); return 0; });
   // Push notifications to page visitors that are due (scheduled, repeating, or a send that stopped).
   const broadcasts = await runDueBroadcasts(db, { budgetMs: 40e3 }).catch((err) => { console.error('[otrelink] broadcasts failed:', err); return 0; });
-  return json({ ok: true, checked: upcoming.length, reminded: sent, downgraded, trialsEnded, broadcasts, at: new Date(now).toISOString() });
+  // Explore and sitemap copies for the public page (lib/public-lists.js).
+  const lists = await refreshListsIfOld(db).catch((err) => { console.error('[otrelink] list copies failed:', err); return false; });
+  return json({ ok: true, checked: upcoming.length, reminded: sent, downgraded, trialsEnded, broadcasts, lists, at: new Date(now).toISOString() });
 }
 
 export const GET = handler(run);

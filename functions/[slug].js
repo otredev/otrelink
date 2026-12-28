@@ -28,13 +28,33 @@ const SECURITY_HEADERS = {
 const httpsUrl = (v) => (/^https:\/\/[^\s"'<>]+$/i.test(String(v || '')) ? String(v) : '');
 const clip = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
 
-async function loadPage(api, slug, request) {
+// Page data, in the same JSON the public API answers ({ page } or { missing: true }).
+// 1. The published copy in R2 (pages/<slug>.json), written by the app (Render) whenever the
+//    page changes (apps/web/lib/snapshots.js): no request to Render or MongoDB.
+// 2. A page without a copy yet (published before copies existed): ask the API, which writes
+//    the copy for the next visits. With PAGES_FROM_COPIES=only, a page without a copy is 404.
+// → { page, missing, json } — `json` is embedded in the HTML so the browser needs no request either.
+async function loadPage(api, slug, request, env) {
+  try {
+    const saved = await env.MEDIA?.get(`pages/${slug}.json`);
+    if (saved) {
+      const json = await saved.text();
+      const data = JSON.parse(json);
+      if (data.missing) return { missing: true };
+      if (data.page) return { page: data.page, json };
+    }
+  } catch (err) {
+    console.error('[otrelink] page copy unreadable', slug, err?.message || err);
+  }
+  if (env.PAGES_FROM_COPIES === 'only' || !api) return env.PAGES_FROM_COPIES === 'only' ? { missing: true } : {};
   try {
     const res = await fetch(`${api}/api/public/${encodeURIComponent(slug)}`, {
       headers: {
         Accept: 'application/json',
         // The API rate-limits per visitor: pass the visitor's IP instead of Cloudflare's.
         'X-Forwarded-For': request.headers.get('CF-Connecting-IP') || '',
+        // Tells the API to write the copy (see apps/web/app/api/public/[slug]/route.js).
+        'X-Otrelink-Copy': 'missing',
       },
       cf: { cacheTtlByStatus: { '200-299': 300, '404': 60, '500-599': 0 }, cacheEverything: true },
       // The API can take a minute to wake up: don't keep visitors and search engines waiting
@@ -43,13 +63,16 @@ async function loadPage(api, slug, request) {
     });
     if (res.status === 404) return { missing: true };
     if (!res.ok) return {};
-    // The raw text gives the stamp the app compares to reuse this HTML (see main.js).
-    const text = await res.text();
-    return { page: JSON.parse(text).page, stamp: contentStamp(text) };
+    const json = await res.text();
+    return { page: JSON.parse(json).page, json };
   } catch {
     return {};
   }
 }
+
+// The page data inside the HTML (<script id="ol-page">): the app reads it instead of asking
+// the API. "<" is escaped so the data can never close the script tag.
+const embed = (slug, json) => `<script type="application/json" id="ol-page" data-slug="${slug.replace(/[^\w-]/g, '')}">${json.replace(/</g, '\\u003c')}</script>`;
 
 export async function onRequestGet({ request, params, env, next }) {
   const slug = String(params.slug || '');
@@ -76,15 +99,20 @@ export async function onRequestGet({ request, params, env, next }) {
 
   const api = String(env.VITE_API_URL || '').replace(/\/$/, '');
   const shell = await env.ASSETS.fetch(new URL('/', request.url));
-  if (!api || !shell.ok) return shell;
+  if (!shell.ok) return shell;
 
-  const { page, missing, stamp } = await loadPage(api, slug.toLowerCase(), request);
+  const wanted = slug.toLowerCase();
+  const { page, missing, json } = await loadPage(api, wanted, request, env);
   const headers = new Headers(shell.headers);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
   headers.set('Cache-Control', 'public, max-age=0, must-revalidate');
 
-  // Unknown or unpublished page: the app shows its "not found" screen; crawlers get a real 404.
-  if (missing) return new Response(shell.body, { status: 404, headers });
+  // Unknown or unpublished page: the app shows its "not found" screen (told by the embedded
+  // data, without asking the API); crawlers get a real 404.
+  if (missing) {
+    const gone = new HTMLRewriter().on('body', { element(el) { el.append(embed(wanted, '{"missing":true}'), { html: true }); } });
+    return gone.transform(new Response(shell.body, { status: 404, headers }));
+  }
   if (!page) return new Response(shell.body, { status: shell.status, headers });
 
   // Language: the page's own, or its second language with ?lang=xx (each one is its own
@@ -134,6 +162,8 @@ export async function onRequestGet({ request, params, env, next }) {
   }
 
   const attr = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  // The app compares this stamp with the data it reads from <script id="ol-page">.
+  const embedded = json.replace(/</g, '\\u003c');
 
   const html = new HTMLRewriter()
     .on('html', { element(el) { el.setAttribute('lang', lang); } })
@@ -141,9 +171,10 @@ export async function onRequestGet({ request, params, env, next }) {
       element(el) {
         if (!body) return;
         el.setInnerContent(body, { html: true });
-        el.setAttribute('data-ssr', `${lang}:${stamp}`);
+        el.setAttribute('data-ssr', `${lang}:${contentStamp(embedded)}`);
       },
     })
+    .on('body', { element(el) { el.append(embed(wanted, json), { html: true }); } })
     .on('title', { element(el) { el.setInnerContent(title); } })
     .on('meta[name="description"], meta[property^="og:"]', {
       element(el) {
@@ -166,11 +197,10 @@ export async function onRequestGet({ request, params, env, next }) {
 }
 
 // /<slug>.md — same rules as the page: only pages search engines may list.
-async function markdown(slug, { request, env, next }) {
+async function markdown(slug, { request, env }) {
   const api = String(env.VITE_API_URL || '').replace(/\/$/, '');
-  if (!api) return next();
   const text = (body, status) => new Response(body, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
-  const { page, missing } = await loadPage(api, slug.toLowerCase(), request);
+  const { page, missing } = await loadPage(api, slug.toLowerCase(), request, env);
   if (missing) return text('Not found\n', 404);
   if (!page) return text('The page could not be loaded. Try again later.\n', 503);
   const s = page.settings || {};

@@ -89,7 +89,11 @@ export function setupFooter({ page, api, getLang }) {
     const { body } = openSheet(tx.explore, tx.exploreSub, tx.close);
     body.innerHTML = `<p class="olf-center">${tx.loading}</p>`;
     try {
-      const r = await fetch(`${api}/api/public/explore?exclude=${encodeURIComponent(page.id)}`);
+      // From the list on this site (functions/explore.json.js, a copy in R2); the API only
+      // where that doesn't exist (local dev).
+      const q = `exclude=${encodeURIComponent(page.id)}`;
+      let r = await fetch(`/explore.json?${q}`).catch(() => null);
+      if (!r?.ok || !(r.headers.get('content-type') || '').includes('json')) r = await fetch(`${api}/api/public/explore?${q}`);
       if (!r.ok) throw new Error(String(r.status));
       const { pages = [] } = await r.json();
       body.innerHTML = pages.length

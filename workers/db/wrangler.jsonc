@@ -1,0 +1,26 @@
+// Otrelink DB Worker: the public site's connection to MongoDB Atlas (same pattern as ChatNote).
+// One Durable Object ("main") keeps a single connection open between requests, so a visit
+// doesn't pay the TLS handshake and login each time. The public page (Cloudflare Pages)
+// reaches it through a Durable Object binding named DB (see README.md, "DB Worker").
+//
+// Deploy from this folder:   npx wrangler deploy
+// Secret (once):             npx wrangler secret put MONGODB_URI
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "otrelink-db",
+  "main": "index.js",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  "durable_objects": {
+    "bindings": [{ "name": "DB", "class_name": "Database" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Database"] }],
+
+  "vars": {
+    // Same database name as the app (MONGODB_DB on Render; "otrelink" when not set).
+    "MONGODB_DB": "otrelink"
+  },
+
+  "observability": { "enabled": true }
+}

@@ -177,6 +177,8 @@ export async function createMongoDriver() {
       countByUser: async (userId) => pages.countDocuments({ userId }),
       findById: async (id) => out(await pages.findOne({ _id: id })),
       findBySlug: async (slug) => out(await pages.findOne({ slug })),
+      /** Ids of every page (rewriting all the published copies, see lib/snapshots.js). */
+      listAllIds: async () => (await pages.find({}, { projection: { _id: 1 } }).toArray()).map((d) => d._id),
       /** Published pages search engines may list (sitemap): not sensitive, not hidden from search. */
       listForSitemap: async () => (await pages.find({ 'settings.published': true, 'settings.sensitive': { $ne: true }, 'settings.noIndex': { $ne: true } }, { projection: { slug: 1, userId: 1, updatedAt: 1, 'profile.title': 1, 'profile.bio': 1, 'settings.seoTitle': 1, 'settings.seoDescription': 1, 'blocks.enabled': 1 } }).limit(50000).toArray()).map(out),
       /** Published pages that opted in to Explore (not sensitive): the fields Explore shows. */

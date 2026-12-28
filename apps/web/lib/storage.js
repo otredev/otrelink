@@ -40,8 +40,8 @@ async function call(method, key, opts) {
 }
 
 /** Upload a file. name (ASCII) is kept as metadata for downloads. */
-export async function r2Put(key, data, { contentType, name = '' } = {}) {
-  const headers = { 'content-type': contentType || 'application/octet-stream', 'cache-control': 'public, max-age=31536000, immutable' };
+export async function r2Put(key, data, { contentType, name = '', cacheControl = 'public, max-age=31536000, immutable' } = {}) {
+  const headers = { 'content-type': contentType || 'application/octet-stream', 'cache-control': cacheControl };
   if (name) headers['x-amz-meta-name'] = name.replace(/[^\x20-\x7e]/g, '_').slice(0, 120);
   const res = await call('PUT', key, { body: data, headers });
   if (!res.ok) throw new Error(`R2 upload failed: ${res.status} ${await res.text().catch(() => '')}`.slice(0, 300));

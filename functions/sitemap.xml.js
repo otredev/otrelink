@@ -1,37 +1,35 @@
 // Cloudflare Pages Function: /sitemap.xml
 // Lists every page search engines may show (published, not sensitive, not hidden from
-// search), from the API (/api/public/sitemap). Cached for an hour. Submit it in Google
-// Search Console as "sitemap.xml". Needs the VITE_API_URL variable.
+// search, filled in). Submit it in Google Search Console as "sitemap.xml".
 const xml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-// The API (Render) can take a minute to wake up, and search engines give up long before
-// that. So it gets a few seconds, and the last good list (kept in the R2 bucket MEDIA)
-// is used when it is slow or down. Also used by llms.txt.js.
-const BACKUP = 'seo/sitemap-pages.json';
+// The list comes from its copy in R2 (seo/sitemap-pages.json), which the app rewrites a
+// minute after any page change (apps/web/lib/public-lists.js): no request to Render.
+// Only while there is no copy yet, it asks the API (a few seconds at most) and keeps
+// what it gets as the copy. Also used by llms.txt.js.
+const COPY = 'seo/sitemap-pages.json';
 
 export async function sitemapPages(env, waitUntil) {
-  const api = String(env.VITE_API_URL || '').replace(/\/$/, '');
-  if (api) {
-    try {
-      const res = await fetch(`${api}/api/public/sitemap`, {
-        headers: { Accept: 'application/json' },
-        cf: { cacheTtlByStatus: { '200-299': 3600, '400-599': 0 }, cacheEverything: true },
-        signal: AbortSignal.timeout(6000),
-      });
-      if (res.ok) {
-        const pages = (await res.json()).pages || [];
-        if (env.MEDIA && pages.length) {
-          waitUntil?.(env.MEDIA.put(BACKUP, JSON.stringify(pages), { httpMetadata: { contentType: 'application/json' } }).catch(() => {}));
-        }
-        return pages;
-      }
-    } catch { /* slow or down: use the backup */ }
-  }
   try {
-    const saved = await env.MEDIA?.get(BACKUP);
+    const saved = await env.MEDIA?.get(COPY);
     if (saved) return JSON.parse(await saved.text());
-  } catch { /* no backup yet */ }
-  return [];
+  } catch { /* unreadable: ask the API */ }
+  const api = String(env.VITE_API_URL || '').replace(/\/$/, '');
+  if (!api) return [];
+  try {
+    const res = await fetch(`${api}/api/public/sitemap`, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) return [];
+    const pages = (await res.json()).pages || [];
+    if (env.MEDIA && pages.length) {
+      waitUntil?.(env.MEDIA.put(COPY, JSON.stringify(pages), { httpMetadata: { contentType: 'application/json' } }).catch(() => {}));
+    }
+    return pages;
+  } catch {
+    return [];
+  }
 }
 
 export async function onRequestGet({ request, env, waitUntil }) {
