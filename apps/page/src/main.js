@@ -7,6 +7,11 @@ import { setupFooter } from './footer.js';
 
 const API = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/$/, '');
 const HOME = import.meta.env.VITE_HOME_URL || API;
+// Served by Cloudflare (the page data came embedded, see functions/[slug].js): the public API
+// is on this same site, answered by the DB Worker straight from MongoDB without Render
+// (functions/api/public/*). Elsewhere (local dev, GitHub Pages): the API on Render.
+const onCloudflare = () => Boolean(document.getElementById('ol-page'));
+const PUBLIC_API = () => (onCloudflare() ? location.origin : API);
 const app = document.getElementById('app');
 
 // Slug from /username, /@username or ?u=username
@@ -35,10 +40,7 @@ const geoReady = getGeo().then((g) => { geo = g; return g; });
 
 function track(pageId, payload) {
   const body = JSON.stringify({ pageId, visitor: visitorId(), ...visitContext(), ...(geo || {}), ...payload });
-  // Served by Cloudflare (the page data came embedded, see functions/[slug].js): to this
-  // site, which writes it to MongoDB without Render (functions/api/public/track.js).
-  // Elsewhere (local dev, GitHub Pages): to the API.
-  const url = document.getElementById('ol-page') ? '/api/public/track' : `${API}/api/public/track`;
+  const url = `${PUBLIC_API()}/api/public/track`;
   // sendBeacon survives navigation; text/plain avoids a CORS preflight.
   if (navigator.sendBeacon?.(url, new Blob([body], { type: 'text/plain' }))) return;
   fetch(url, { method: 'POST', body, keepalive: true, headers: { 'Content-Type': 'text/plain' } }).catch(() => {});
@@ -104,15 +106,15 @@ async function main() {
       onLanguageChange: (l) => { lang = l; setMeta(displayPage(page, l), l); },
       footerUrl: HOME, // "Create your own Otrelink"
       legalUrl: API, // Cookies and Privacy pages live in the Otrelink app
-      apiBase: API, // used by blocks that talk to the server (Booking)
+      apiBase: PUBLIC_API(), // used by blocks that talk to the server (booking, reviews, orders…)
       onTrack: (target) => track(page.id, { type: 'click', target }),
     });
     // Footer sheets: Report, Explore, About this account.
-    setupFooter({ page, api: API, getLang: () => lang });
+    setupFooter({ page, api: PUBLIC_API(), getLang: () => lang });
     // Push notifications: sign-up sheet (button block, ?subscribe link or QR).
     if (page.notify) {
       addAppLinks(page);
-      setupNotify({ page, api: API, getLang: () => lang, privacyUrl: `${API}/privacy` });
+      setupNotify({ page, api: PUBLIC_API(), getLang: () => lang, privacyUrl: `${API}/privacy` });
     }
     // The visit waits up to 3 s for the location; it is sent anyway if the visitor leaves first.
     let sent = false;

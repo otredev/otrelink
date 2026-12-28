@@ -17,9 +17,32 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Database"] }],
 
-  "vars": {
-    // Same database name as the app (MONGODB_DB on Render; "otrelink" when not set).
-    "MONGODB_DB": "otrelink"
+  // Settings: the same environment variables as the app on Render, as secrets
+  // (see README → "DB Worker"): MONGODB_URI, MONGODB_DB, JWT_SECRET, NEXT_PUBLIC_PAGE_URL,
+  // VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT, RESEND_API_KEY, EMAIL_FROM, R2_*…
+
+  // The public API routes of apps/web run here unchanged (routes.js): their "@/…" imports
+  // point to apps/web/lib, and three packages get Worker versions (shims/).
+  "alias": {
+    "@/lib/bookings": "../../apps/web/lib/bookings.js",
+    "@/lib/broadcast": "../../apps/web/lib/broadcast.js",
+    "@/lib/config": "../../apps/web/lib/config.js",
+    "@/lib/db": "../../apps/web/lib/db/index.js",
+    "@/lib/http": "../../apps/web/lib/http.js",
+    "@/lib/invoice-pdf": "../../apps/web/lib/invoice-pdf.js",
+    "@/lib/invoices": "../../apps/web/lib/invoices.js",
+    "@/lib/legal": "../../apps/web/lib/legal.js",
+    "@/lib/loyalty": "../../apps/web/lib/loyalty.js",
+    "@/lib/notify": "../../apps/web/lib/notify.js",
+    "@/lib/orders": "../../apps/web/lib/orders.js",
+    "@/lib/pages": "../../apps/web/lib/pages.js",
+    "@/lib/plans": "../../apps/web/lib/plans.js",
+    "@/lib/public-lists": "../../apps/web/lib/public-lists.js",
+    "@/lib/reviews": "../../apps/web/lib/reviews.js",
+    "@/lib/snapshots": "../../apps/web/lib/snapshots.js",
+    "next/server": "./shims/next-server.js",
+    "next/headers": "./shims/next-headers.js",
+    "web-push": "./shims/web-push.js"
   },
 
   "observability": { "enabled": true }

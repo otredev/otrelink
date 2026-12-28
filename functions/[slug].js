@@ -154,7 +154,8 @@ export async function onRequestGet({ request, params, env, next }) {
   let body = '';
   try {
     const home = String(env.VITE_HOME_URL || api);
-    const r = renderPage(page, { mode: 'live', lang, footerUrl: home, legalUrl: api, apiBase: api, crawlerText: true });
+    // Blocks talk to the public API on this same site (functions/api/public/*, the DB Worker).
+    const r = renderPage(page, { mode: 'live', lang, footerUrl: home, legalUrl: api, apiBase: reqUrl.origin, crawlerText: true });
     const fonts = r.fontsHref ? `<link rel="stylesheet" href="${r.fontsHref.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">` : '';
     body = `${fonts}<style>${r.css.replace(/<\/style/gi, '<\\/style')}</style>${r.html}`;
   } catch (err) {

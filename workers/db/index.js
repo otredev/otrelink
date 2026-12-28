@@ -2,15 +2,23 @@
  * Otrelink DB Worker — writes from the public site straight to MongoDB, without Render.
  *
  * The public page (Cloudflare Pages Functions, functions/api/public/*) calls the Durable
- * Object "main" through the DB binding. The object keeps one MongoDB connection open
+ * Object "main" through the DB binding. The object keeps its MongoDB connections open
  * while it is alive and handles:
- *   POST /track   a visit or a click (same event documents the app writes today)
- * More public endpoints move here phase by phase (reviews, surveys, orders, bookings…).
+ *   POST /track          a visit or a click (same event documents the app writes)
+ *   /api/public/…        the rest of the public API — reviews, surveys, orders, bookings,
+ *                        loyalty cards, notifications, reports, invoices, Explore, sitemap —
+ *                        running the same route files as Render (routes.js)
  * Render keeps the dashboard and everything the owner edits.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { MongoClient } from 'mongodb';
 import { deviceFromUA, osFromUA, browserFromUA, referrerHost, cleanVisit } from '../../apps/web/lib/analytics.js';
+import { getDb } from '../../apps/web/lib/db/index.js';
+import { runRoute } from './routes.js';
+
+// The public page treats these two as "ask Render instead" (functions/api/public/[[path]].js).
+const unavailable = () => new Response(JSON.stringify({ error: 'database_unavailable' }), { status: 503, headers: { 'Content-Type': 'application/json', 'X-Otrelink-Fallback': '1' } });
+const unhandled = () => new Response(JSON.stringify({ error: 'not_handled' }), { status: 404, headers: { 'Content-Type': 'application/json', 'X-Otrelink-Fallback': '1' } });
 
 const json = (status, body) => new Response(body === undefined ? null : JSON.stringify(body), {
   status, headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
@@ -91,10 +99,25 @@ export class Database extends DurableObject {
     const { pathname } = new URL(request.url);
     try {
       if (request.method === 'POST' && pathname === '/track') return await this.track(request);
+      if (pathname.startsWith('/api/public/')) {
+        // Can't reach the database: say so, and the public page sends the request to Render.
+        try { await getDb(); } catch (err) {
+          console.error('[otrelink-db] database unavailable', err?.message || err);
+          return unavailable();
+        }
+        // An error from here on is answered as an error (500), never sent to Render again:
+        // the request may already have written something (an order, a booking).
+        try {
+          return (await runRoute(request)) || unhandled();
+        } catch (err) {
+          console.error('[otrelink-db]', request.method, pathname, err?.message || err);
+          return json(500, { error: 'internal_error' });
+        }
+      }
       return json(404, { error: 'not_found' });
     } catch (err) {
       console.error('[otrelink-db]', pathname, err?.message || err);
-      return json(503, { error: 'database_unavailable' });
+      return unavailable();
     }
   }
 }
